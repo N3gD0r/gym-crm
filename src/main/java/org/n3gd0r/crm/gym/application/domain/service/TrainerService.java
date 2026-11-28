@@ -19,20 +19,17 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class TrainerService implements TrainerUseCase {
     private final TrainerRepository repository;
-    private final Object writeLock;
     private final UserCredentialGenerator credentialGenerator;
     @Setter(onMethod_ = @Autowired)
     private TrainerMapper mapper;
 
     @Override
     public Trainer addTrainer(CreateTrainerCommand command) {
-        synchronized (writeLock) {
-            String username = credentialGenerator.username(command.firstname(), command.lastname());
-            Trainer trainer = mapper.toTrainer(command, username, credentialGenerator.password());
-            repository.persist(trainer);
-            log.info("Created trainer profile with ID {}", trainer.getUserId());
-            return trainer;
-        }
+        String username = credentialGenerator.username(command.firstname(), command.lastname());
+        Trainer trainer = mapper.toTrainer(command, username, credentialGenerator.password());
+        repository.persist(trainer);
+        log.info("Created trainer profile with ID {}", trainer.getUserId());
+        return trainer;
     }
 
     @Override
@@ -43,11 +40,9 @@ public class TrainerService implements TrainerUseCase {
 
     @Override
     public void updateTrainer(UpdateTrainerCommand command) {
-        synchronized (writeLock) {
-            Trainer trainer = repository.getEntity(command.trainerId());
-            mapper.updateTrainer(command, trainer);
-            repository.persist(trainer);
-        }
+        Trainer trainer = repository.getEntity(command.trainerId());
+        mapper.updateTrainer(command, trainer);
+        repository.persist(trainer);
         log.info("Updated trainer profile with ID {}", command.trainerId());
     }
 }
