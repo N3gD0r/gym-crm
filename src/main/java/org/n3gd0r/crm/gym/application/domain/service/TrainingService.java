@@ -1,8 +1,5 @@
 package org.n3gd0r.crm.gym.application.domain.service;
 
-import lombok.RequiredArgsConstructor;
-import lombok.Setter;
-import lombok.extern.slf4j.Slf4j;
 import org.n3gd0r.crm.gym.application.domain.model.Training;
 import org.n3gd0r.crm.gym.application.mapper.TrainingMapper;
 import org.n3gd0r.crm.gym.application.ports.in.command.training.CreateTrainingCommand;
@@ -14,6 +11,10 @@ import org.n3gd0r.crm.gym.application.ports.out.training.TrainingRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
+
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -21,7 +22,7 @@ public class TrainingService implements TrainingUseCase {
     private final TrainingRepository repository;
     private final TraineeRepository traineeRepository;
     private final TrainerRepository trainerRepository;
-    private final Object writeLock;
+    private final GymThreadLock writeLock;
     @Setter(onMethod_ = @Autowired)
     private TrainingMapper mapper;
 

@@ -26,7 +26,8 @@ class ServiceFailureTest {
         var trainees = mock(TraineeRepository.class);
         var trainings = mock(TrainingRepository.class);
         var credsGen = mock(UserCredentialGenerator.class);
-        var service = new TraineeService(trainees, trainings, credsGen);
+        var lock = new GymThreadLock();
+        var service = new TraineeService(trainees, trainings, lock, credsGen);
         when(trainees.getEntity(42L)).thenThrow(new TraineeNotFoundException(42L));
 
         assertThatThrownBy(() -> service.removeTrainee(new DeleteTraineeCommand(42L)))
@@ -36,11 +37,12 @@ class ServiceFailureTest {
 
     @Test
     void creatingTrainingWithAnUnknownTrainerDoesNotMapOrPersistIt() {
+        var lock = new GymThreadLock();
         var trainees = mock(TraineeRepository.class);
         var trainers = mock(TrainerRepository.class);
         var trainings = mock(TrainingRepository.class);
         var mapper = mock(TrainingMapper.class);
-        var service = new TrainingService(trainings, trainees, trainers);
+        var service = new TrainingService(trainings, trainees, trainers, lock);
         service.setMapper(mapper);
         when(trainees.getEntity(1L)).thenReturn(new Trainee("Test", "Trainee", null, null, true));
         when(trainers.getEntity(2L)).thenThrow(new TrainerNotFoundException(2L));
