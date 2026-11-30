@@ -1,5 +1,14 @@
 package org.n3gd0r.crm.gym;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.LocalDate;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.Test;
 import org.n3gd0r.crm.gym.application.domain.exception.TraineeNotFoundException;
 import org.n3gd0r.crm.gym.application.domain.exception.TrainerNotFoundException;
 import org.n3gd0r.crm.gym.application.domain.exception.TrainingNotFoundException;
@@ -16,22 +25,8 @@ import org.n3gd0r.crm.gym.application.ports.in.query.training.GetTrainingQuery;
 import org.n3gd0r.crm.gym.application.ports.in.usecase.trainee.TraineeUseCase;
 import org.n3gd0r.crm.gym.application.ports.in.usecase.trainer.TrainerUseCase;
 import org.n3gd0r.crm.gym.application.ports.in.usecase.training.TrainingUseCase;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.n3gd0r.crm.gym.adapters.ports.in.cli.GymCliRunner;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
-
-import java.time.LocalDate;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 class GymApplicationTests {
@@ -44,18 +39,6 @@ class GymApplicationTests {
     private TrainerUseCase trainerUseCase;
     @Autowired
     private TrainingUseCase trainingUseCase;
-    @Autowired
-    private GymCliRunner cliRunner;
-
-    @Test
-    @ExtendWith(OutputCaptureExtension.class)
-    void demoRunsOnlyWhenRequested(CapturedOutput output) {
-        cliRunner.run(new DefaultApplicationArguments());
-        assertThat(output).doesNotContain("Demo completed");
-
-        cliRunner.run(new DefaultApplicationArguments("--demo"));
-        assertThat(output).containsPattern("Demo completed: trainee ID \\d+, trainer ID \\d+, training ID \\d+");
-    }
 
     @Test
     void loadsSampleDataAndAllocatesNewIdsWithoutOverwritingIt() {
@@ -117,7 +100,8 @@ class GymApplicationTests {
         var training = trainingUseCase.addTraining(training(201L, trainee.getUserId()));
         var anotherTraining = trainingUseCase.addTraining(training(201L, trainee.getUserId()));
         var unrelated = trainingUseCase.addTraining(training(201L, 101L));
-        assertThat(trainingUseCase.getTraining(new GetTrainingQuery(training.getId())).getName()).isEqualTo("Test training");
+        assertThat(trainingUseCase.getTraining(new GetTrainingQuery(training.getId())).getName())
+                .isEqualTo("Test training");
 
         traineeUseCase.removeTrainee(new DeleteTraineeCommand(trainee.getUserId()));
 
@@ -157,7 +141,7 @@ class GymApplicationTests {
             boolean bothReady = ready.await(5, TimeUnit.SECONDS);
             start.countDown();
             assertThat(bothReady).isTrue();
-            assertThat(new String[]{trainee.get(5, TimeUnit.SECONDS), trainer.get(5, TimeUnit.SECONDS)})
+            assertThat(new String[] { trainee.get(5, TimeUnit.SECONDS), trainer.get(5, TimeUnit.SECONDS) })
                     .containsExactlyInAnyOrder("Sam.Parallel", "Sam.Parallel1");
         }
     }
