@@ -21,17 +21,20 @@ public class TrainingService implements TrainingUseCase {
     private final TrainingRepository repository;
     private final TraineeRepository traineeRepository;
     private final TrainerRepository trainerRepository;
+    private final Object writeLock;
     @Setter(onMethod_ = @Autowired)
     private TrainingMapper mapper;
 
     @Override
     public Training addTraining(CreateTrainingCommand command) {
-        traineeRepository.getEntity(command.traineeId());
-        trainerRepository.getEntity(command.trainerId());
-        Training training = mapper.toTraining(command);
-        repository.persist(training);
-        log.info("Created training record with ID {}", training.getId());
-        return training;
+        synchronized (writeLock) {
+            traineeRepository.getEntity(command.traineeId());
+            trainerRepository.getEntity(command.trainerId());
+            Training training = mapper.toTraining(command);
+            repository.persist(training);
+            log.info("Created training record with ID {}", training.getId());
+            return training;
+        }
     }
 
     @Override

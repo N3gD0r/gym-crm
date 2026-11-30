@@ -22,17 +22,20 @@ import org.springframework.stereotype.Service;
 public class TraineeService implements TraineeUseCase {
     private final TraineeRepository repository;
     private final TrainingRepository trainingRepository;
+    private final Object writeLock;
     private final UserCredentialGenerator credentialGenerator;
     @Setter(onMethod_ = @Autowired)
     private TraineeMapper mapper;
 
     @Override
     public Trainee addTrainee(CreateTraineeCommand command) {
-        String username = credentialGenerator.username(command.firstname(), command.lastname());
-        Trainee trainee = mapper.toTrainee(command, username, credentialGenerator.password());
-        repository.persist(trainee);
-        log.info("Created trainee profile with ID {}", trainee.getUserId());
-        return trainee;
+        synchronized (writeLock) {
+            String username = credentialGenerator.username(command.firstname(), command.lastname());
+            Trainee trainee = mapper.toTrainee(command, username, credentialGenerator.password());
+            repository.persist(trainee);
+            log.info("Created trainee profile with ID {}", trainee.getUserId());
+            return trainee;
+        }
     }
 
     @Override
@@ -43,17 +46,21 @@ public class TraineeService implements TraineeUseCase {
 
     @Override
     public void modifyTrainee(UpdateTraineeCommand command) {
-        Trainee trainee = repository.getEntity(command.traineeId());
-        mapper.updateTrainee(command, trainee);
-        repository.persist(trainee);
+        synchronized (writeLock) {
+            Trainee trainee = repository.getEntity(command.traineeId());
+            mapper.updateTrainee(command, trainee);
+            repository.persist(trainee);
+        }
         log.info("Updated trainee profile with ID {}", command.traineeId());
     }
 
     @Override
     public void removeTrainee(DeleteTraineeCommand command) {
-        Trainee trainee = repository.getEntity(command.traineeId());
-        trainingRepository.removeByTraineeId(command.traineeId());
-        repository.remove(trainee);
+        synchronized (writeLock) {
+            Trainee trainee = repository.getEntity(command.traineeId());
+            trainingRepository.removeByTraineeId(command.traineeId());
+            repository.remove(trainee);
+        }
         log.info("Removed trainee profile with ID {} and its trainings", command.traineeId());
     }
 }
