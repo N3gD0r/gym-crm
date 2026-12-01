@@ -5,10 +5,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.n3gd0r.crm.gym.application.domain.exception.TraineeNotFoundException;
 import org.n3gd0r.crm.gym.application.domain.exception.TrainingNotFoundException;
-import org.n3gd0r.crm.gym.application.ports.in.query.trainee.GetTraineeQuery;
-import org.n3gd0r.crm.gym.application.ports.in.query.training.GetTrainingQuery;
-import org.n3gd0r.crm.gym.application.ports.in.usecase.trainee.TraineeUseCase;
-import org.n3gd0r.crm.gym.application.ports.in.usecase.training.TrainingUseCase;
+import org.n3gd0r.crm.gym.adapters.ports.out.inmemory.TraineeDao;
+import org.n3gd0r.crm.gym.adapters.ports.out.inmemory.TrainingDao;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -44,21 +42,22 @@ class ExternalStorageTests {
                 """.formatted(traineeFile, trainingFile.toUri()));
 
         try (var context = new SpringApplicationBuilder(GymApplication.class)
-                .run("--spring.config.additional-location=" + properties.toUri())) {
-            var traineeUseCase = context.getBean(TraineeUseCase.class);
-            var trainingUseCase = context.getBean(TrainingUseCase.class);
-            var trainee = traineeUseCase.getTrainee(new GetTraineeQuery(71L));
+                .run("--spring.config.additional-location=" + properties.toUri(), "--spring.profiles.active=inmemory",
+                        "--spring.datasource.url=jdbc:h2:mem:external-storage;DB_CLOSE_DELAY=-1")) {
+            var traineeDao = context.getBean(TraineeDao.class);
+            var trainingDao = context.getBean(TrainingDao.class);
+            var trainee = traineeDao.getEntity(71L);
             assertThat(trainee.getUsername()).isEqualTo("Demo.External");
             assertThat(trainee.isActive()).isFalse();
             assertThat(trainee.getDateOfBirth()).isNull();
-            assertThat(traineeUseCase.getTrainee(new GetTraineeQuery(74L))).isNotNull();
+            assertThat(traineeDao.getEntity(74L)).isNotNull();
             for (long skippedId : new long[]{72L, 73L, 101L}) {
-                assertThatThrownBy(() -> traineeUseCase.getTrainee(new GetTraineeQuery(skippedId)))
+                assertThatThrownBy(() -> traineeDao.getEntity(skippedId))
                         .isInstanceOf(TraineeNotFoundException.class);
             }
-            assertThat(trainingUseCase.getTraining(new GetTrainingQuery(81L)).getTraineeId()).isEqualTo(71L);
+            assertThat(trainingDao.getEntity(81L).getTraineeId()).isEqualTo(71L);
             for (long skippedId : new long[]{82L, 83L}) {
-                assertThatThrownBy(() -> trainingUseCase.getTraining(new GetTrainingQuery(skippedId)))
+                assertThatThrownBy(() -> trainingDao.getEntity(skippedId))
                         .isInstanceOf(TrainingNotFoundException.class);
             }
         }
