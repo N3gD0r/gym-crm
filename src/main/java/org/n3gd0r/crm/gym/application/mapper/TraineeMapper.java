@@ -15,5 +15,6 @@ public interface TraineeMapper {
 
     @Mapping(target = "userId", ignore = true)
     @Mapping(target = "username", ignore = true)
+    @Mapping(target = "password", ignore = true)
     void updateTrainee(UpdateTraineeCommand command, @MappingTarget Trainee trainee);
 }
