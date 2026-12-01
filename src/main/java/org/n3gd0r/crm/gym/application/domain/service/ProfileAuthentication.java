@@ -1,0 +1,57 @@
+package org.n3gd0r.crm.gym.application.domain.service;
+
+import java.util.Optional;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.n3gd0r.crm.gym.application.domain.exception.AuthenticationException;
+import org.n3gd0r.crm.gym.application.domain.model.*;
+import org.n3gd0r.crm.gym.application.ports.in.query.user.MatchProfile;
+import org.n3gd0r.crm.gym.application.ports.out.trainee.TraineeRepository;
+import org.n3gd0r.crm.gym.application.ports.out.trainer.TrainerRepository;
+import org.springframework.stereotype.Component;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ProfileAuthentication {
+    private final TraineeRepository trainees;
+    private final TrainerRepository trainers;
+    private final InputValidation validation;
+
+    public Trainee trainee(MatchProfile credentials) {
+        validation.validate(credentials);
+        return require(trainees.findByUsername(credentials.username()), credentials);
+    }
+
+    public Trainer trainer(MatchProfile credentials) {
+        validation.validate(credentials);
+        return require(trainers.findByUsername(credentials.username()), credentials);
+    }
+
+    public User participant(MatchProfile credentials) {
+        validation.validate(credentials);
+        Optional<? extends User> profile = trainees.findByUsername(credentials.username());
+        if (profile.isEmpty()) {
+            profile = trainers.findByUsername(credentials.username());
+        }
+        return require(profile, credentials);
+    }
+
+    public boolean matches(User user, MatchProfile credentials) {
+        return user != null && Objects.equals(credentials.password(), user.getPassword());
+    }
+
+    public <T extends User> T withoutPassword(T profile) {
+        profile.setPassword(null);
+        return profile;
+    }
+
+    private <T extends User> T require(Optional<T> profile, MatchProfile credentials) {
+        if (profile.isEmpty() || !matches(profile.get(), credentials)) {
+            log.warn("Profile authentication failed");
+            throw new AuthenticationException();
+        }
+        return profile.get();
+    }
+}
