@@ -6,10 +6,12 @@ import org.n3gd0r.crm.gym.application.ports.out.user.UsernameLookupPort;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Repository;
+import org.springframework.context.annotation.Profile;
 
 import java.util.Map;
 
 @Repository
+@Profile("inmemory")
 public class UsernameLookupDao implements UsernameLookupPort {
     private Map<Long, Trainee> traineeTable;
     private Map<Long, Trainer> trainerTable;

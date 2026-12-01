@@ -11,13 +11,13 @@ import org.n3gd0r.crm.gym.application.domain.model.Trainer;
 import org.n3gd0r.crm.gym.application.domain.model.Training;
 import org.n3gd0r.crm.gym.application.domain.model.TrainingType;
 import org.n3gd0r.crm.gym.application.domain.model.User;
-import org.n3gd0r.crm.gym.application.ports.out.user.UsernameLookupPort;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -30,9 +30,10 @@ import java.util.function.Predicate;
 
 @Slf4j
 @Component
+@Profile("inmemory")
 @RequiredArgsConstructor
 class StorageInitializer {
-    private final UsernameLookupPort usernameLookup;
+    private final UsernameLookupDao usernameLookup;
     @Setter(onMethod_ = @Autowired)
     private TraineeDao traineeDao;
     @Setter(onMethod_ = @Autowired)
