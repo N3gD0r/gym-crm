@@ -1,6 +1,10 @@
 spring:
   application:
     name: gym-test
+  mvc:
+    apiversion:
+      use:
+        path-segment: 1
   config:
     import: classpath:storage.yaml
   datasource:
@@ -15,3 +19,7 @@ spring:
   sql:
     init:
       mode: always
+
+logging:
+  pattern:
+    level: "%5p [%X{transactionId:-}]"
