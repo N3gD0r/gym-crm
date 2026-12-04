@@ -1,12 +1,12 @@
 package org.n3gd0r.crm.gym.application.domain.service;
 
+import org.n3gd0r.crm.gym.application.domain.exception.ActivationStateException;
 import org.n3gd0r.crm.gym.application.domain.model.Trainee;
+import org.n3gd0r.crm.gym.application.domain.model.TraineeProfile;
 import org.n3gd0r.crm.gym.application.mapper.TraineeMapper;
 import org.n3gd0r.crm.gym.application.ports.in.command.trainee.CreateTraineeCommand;
 import org.n3gd0r.crm.gym.application.ports.in.command.trainee.UpdateTraineeCommand;
-import org.n3gd0r.crm.gym.application.ports.in.query.user.GetProfileByUserNameQuery;
 import org.n3gd0r.crm.gym.application.ports.in.query.user.MatchProfile;
-import org.n3gd0r.crm.gym.application.ports.in.command.user.ChangeUserPasswordCommand;
 import org.n3gd0r.crm.gym.application.ports.in.query.training.TrainingCriteria;
 import org.n3gd0r.crm.gym.application.domain.model.Trainer;
 import org.n3gd0r.crm.gym.application.domain.model.Training;
@@ -50,25 +50,25 @@ public class TraineeService implements TraineeUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public Trainee getTrainee(GetProfileByUserNameQuery query) {
-        validation.validate(query);
-        return authentication.withoutPassword(authentication.trainee(new MatchProfile(query.username(), query.password())));
+    public TraineeProfile getTrainee(String username) {
+        return profile(authentication.trainee(username));
     }
 
     @Override
     @Transactional
-    public void modifyTrainee(MatchProfile credentials, UpdateTraineeCommand command) {
-        Trainee trainee = authentication.trainee(credentials);
+    public TraineeProfile modifyTrainee(String username, UpdateTraineeCommand command) {
         validation.validate(command);
+        Trainee trainee = authentication.trainee(username);
         mapper.updateTrainee(command, trainee);
         repository.persist(trainee);
         log.info("Updated trainee profile with ID {}", trainee.getUserId());
+        return profile(trainee);
     }
 
     @Override
     @Transactional
-    public void removeTrainee(MatchProfile credentials) {
-        Trainee trainee = authentication.trainee(credentials);
+    public void removeTrainee(String username) {
+        Trainee trainee = authentication.trainee(username);
         repository.remove(trainee);
         log.info("Removed trainee profile with ID {} and its trainings", trainee.getUserId());
     }
@@ -87,43 +87,35 @@ public class TraineeService implements TraineeUseCase {
 
     @Override
     @Transactional
-    public void changePassword(ChangeUserPasswordCommand command) {
-        validation.validate(command);
-        var trainee = authentication.trainee(new MatchProfile(command.username(), command.password()));
-        trainee.setPassword(command.newPassword());
+    public void changeActive(String username, boolean active) {
+        var trainee = authentication.trainee(username);
+        if (trainee.isActive() == active) {
+            throw new ActivationStateException(username, active);
+        }
+        trainee.setActive(active);
         repository.persist(trainee);
-        log.info("Changed password for trainee ID {}", trainee.getUserId());
-    }
-
-    @Override
-    @Transactional
-    public boolean toggleActive(MatchProfile credentials) {
-        var trainee = authentication.trainee(credentials);
-        trainee.setActive(!trainee.isActive());
-        repository.persist(trainee);
-        log.info("Changed active status for trainee ID {} to {}", trainee.getUserId(), trainee.isActive());
-        return trainee.isActive();
+        log.info("Changed active status for trainee ID {} to {}", trainee.getUserId(), active);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Training> getTrainings(MatchProfile credentials, TrainingCriteria criteria) {
-        var trainee = authentication.trainee(credentials);
+    public List<Training> getTrainings(String username, TrainingCriteria criteria) {
+        var trainee = authentication.trainee(username);
         return trainingRepository.findByTrainee(trainee.getUsername(), validation.validate(criteria));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Trainer> getUnassignedTrainers(MatchProfile credentials) {
-        var trainee = authentication.trainee(credentials);
+    public List<Trainer> getUnassignedTrainers(String username) {
+        var trainee = authentication.trainee(username);
         return repository.findUnassignedTrainers(trainee.getUserId()).stream()
                 .map(authentication::withoutPassword).toList();
     }
 
     @Override
     @Transactional
-    public List<Trainer> updateTrainers(MatchProfile credentials, List<String> trainerUsernames) {
-        var trainee = authentication.trainee(credentials);
+    public List<Trainer> updateTrainers(String username, List<String> trainerUsernames) {
+        var trainee = authentication.trainee(username);
         if (trainerUsernames == null || trainerUsernames.stream().anyMatch(name -> name == null || name.isBlank())
                 || new HashSet<>(trainerUsernames).size() != trainerUsernames.size()) {
             throw new IllegalArgumentException("Trainer usernames must be nonblank and unique");
@@ -131,5 +123,11 @@ public class TraineeService implements TraineeUseCase {
         var trainers = repository.updateTrainers(trainee.getUserId(), trainerUsernames);
         log.info("Updated trainer assignments for trainee ID {}", trainee.getUserId());
         return trainers.stream().map(authentication::withoutPassword).toList();
+    }
+
+    private TraineeProfile profile(Trainee trainee) {
+        var trainers = repository.findAssignedTrainers(trainee.getUserId()).stream()
+                .map(authentication::withoutPassword).toList();
+        return new TraineeProfile(authentication.withoutPassword(trainee), trainers);
     }
 }

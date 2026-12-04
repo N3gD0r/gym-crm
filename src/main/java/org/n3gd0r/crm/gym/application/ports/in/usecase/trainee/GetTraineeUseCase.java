@@ -1,8 +1,7 @@
 package org.n3gd0r.crm.gym.application.ports.in.usecase.trainee;
 
-import org.n3gd0r.crm.gym.application.domain.model.Trainee;
-import org.n3gd0r.crm.gym.application.ports.in.query.user.GetProfileByUserNameQuery;
+import org.n3gd0r.crm.gym.application.domain.model.TraineeProfile;
 
 public interface GetTraineeUseCase {
-    Trainee getTrainee(GetProfileByUserNameQuery query);
+    TraineeProfile getTrainee(String username);
 }

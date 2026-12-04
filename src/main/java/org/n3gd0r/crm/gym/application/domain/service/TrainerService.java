@@ -1,12 +1,12 @@
 package org.n3gd0r.crm.gym.application.domain.service;
 
+import org.n3gd0r.crm.gym.application.domain.exception.ActivationStateException;
 import org.n3gd0r.crm.gym.application.domain.model.Trainer;
+import org.n3gd0r.crm.gym.application.domain.model.TrainerProfile;
 import org.n3gd0r.crm.gym.application.mapper.TrainerMapper;
 import org.n3gd0r.crm.gym.application.ports.in.command.trainer.CreateTrainerCommand;
 import org.n3gd0r.crm.gym.application.ports.in.command.trainer.UpdateTrainerCommand;
-import org.n3gd0r.crm.gym.application.ports.in.query.user.GetProfileByUserNameQuery;
 import org.n3gd0r.crm.gym.application.ports.in.query.user.MatchProfile;
-import org.n3gd0r.crm.gym.application.ports.in.command.user.ChangeUserPasswordCommand;
 import org.n3gd0r.crm.gym.application.ports.in.query.training.TrainingCriteria;
 import org.n3gd0r.crm.gym.application.domain.model.Training;
 import org.n3gd0r.crm.gym.application.ports.out.training.TrainingRepository;
@@ -49,19 +49,19 @@ public class TrainerService implements TrainerUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public Trainer getTrainer(GetProfileByUserNameQuery query) {
-        validation.validate(query);
-        return authentication.withoutPassword(authentication.trainer(new MatchProfile(query.username(), query.password())));
+    public TrainerProfile getTrainer(String username) {
+        return profile(authentication.trainer(username));
     }
 
     @Override
     @Transactional
-    public void updateTrainer(MatchProfile credentials, UpdateTrainerCommand command) {
-        Trainer trainer = authentication.trainer(credentials);
+    public TrainerProfile updateTrainer(String username, UpdateTrainerCommand command) {
         validation.validate(command);
+        Trainer trainer = authentication.trainer(username);
         mapper.updateTrainer(command, trainer);
         repository.persist(trainer);
         log.info("Updated trainer profile with ID {}", trainer.getUserId());
+        return profile(trainer);
     }
 
     @Override
@@ -78,31 +78,28 @@ public class TrainerService implements TrainerUseCase {
 
     @Override
     @Transactional
-    public void changePassword(ChangeUserPasswordCommand command) {
-        validation.validate(command);
-        var trainer = authentication.trainer(new MatchProfile(command.username(), command.password()));
-        trainer.setPassword(command.newPassword());
+    public void changeActive(String username, boolean active) {
+        var trainer = authentication.trainer(username);
+        if (trainer.isActive() == active) {
+            throw new ActivationStateException(username, active);
+        }
+        trainer.setActive(active);
         repository.persist(trainer);
-        log.info("Changed password for trainer ID {}", trainer.getUserId());
-    }
-
-    @Override
-    @Transactional
-    public boolean toggleActive(MatchProfile credentials) {
-        var trainer = authentication.trainer(credentials);
-        trainer.setActive(!trainer.isActive());
-        repository.persist(trainer);
-        log.info("Changed active status for trainer ID {} to {}", trainer.getUserId(), trainer.isActive());
-        return trainer.isActive();
+        log.info("Changed active status for trainer ID {} to {}", trainer.getUserId(), active);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Training> getTrainings(MatchProfile credentials, LocalDate fromDate, LocalDate toDate,
-                                       String traineeName) {
-        var trainer = authentication.trainer(credentials);
+    public List<Training> getTrainings(String username, LocalDate fromDate, LocalDate toDate, String traineeName) {
+        var trainer = authentication.trainer(username);
         var criteria = new TrainingCriteria(fromDate, toDate, traineeName, null);
         return trainingRepository.findByTrainer(trainer.getUsername(), criteria.fromDate(), criteria.toDate(),
                 criteria.participantName());
+    }
+
+    private TrainerProfile profile(Trainer trainer) {
+        var trainees = repository.findAssignedTrainees(trainer.getUserId()).stream()
+                .map(authentication::withoutPassword).toList();
+        return new TrainerProfile(authentication.withoutPassword(trainer), trainees);
     }
 }

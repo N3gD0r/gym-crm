@@ -5,6 +5,8 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.n3gd0r.crm.gym.application.domain.exception.AuthenticationException;
+import org.n3gd0r.crm.gym.application.domain.exception.TraineeNotFoundException;
+import org.n3gd0r.crm.gym.application.domain.exception.TrainerNotFoundException;
 import org.n3gd0r.crm.gym.application.domain.model.*;
 import org.n3gd0r.crm.gym.application.ports.in.query.user.MatchProfile;
 import org.n3gd0r.crm.gym.application.ports.out.trainee.TraineeRepository;
@@ -36,6 +38,20 @@ public class ProfileAuthentication {
             profile = trainers.findByUsername(credentials.username());
         }
         return require(profile, credentials);
+    }
+
+    /**
+     * Resolves the trainee of an already authenticated username.
+     */
+    public Trainee trainee(String username) {
+        return trainees.findByUsername(username).orElseThrow(() -> new TraineeNotFoundException(username));
+    }
+
+    /**
+     * Resolves the trainer of an already authenticated username.
+     */
+    public Trainer trainer(String username) {
+        return trainers.findByUsername(username).orElseThrow(() -> new TrainerNotFoundException(username));
     }
 
     public boolean matches(User user, MatchProfile credentials) {

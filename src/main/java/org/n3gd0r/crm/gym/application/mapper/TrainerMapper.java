@@ -13,5 +13,6 @@ public interface TrainerMapper {
     @Mapping(target = "userId", ignore = true)
     @Mapping(target = "username", ignore = true)
     @Mapping(target = "password", ignore = true)
+    @Mapping(target = "specialization", ignore = true)
     void updateTrainer(UpdateTrainerCommand command, @MappingTarget Trainer trainer);
 }

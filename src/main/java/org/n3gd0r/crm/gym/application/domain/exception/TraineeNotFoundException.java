@@ -4,4 +4,8 @@ public class TraineeNotFoundException extends RuntimeException {
     public TraineeNotFoundException(Long traineeId) {
         super("Trainee with ID %d not found".formatted(traineeId));
     }
+
+    public TraineeNotFoundException(String username) {
+        super("Trainee with username %s not found".formatted(username));
+    }
 }

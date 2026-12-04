@@ -18,6 +18,7 @@ import org.n3gd0r.crm.gym.application.ports.in.query.user.*;
 import org.n3gd0r.crm.gym.application.ports.in.usecase.trainee.TraineeUseCase;
 import org.n3gd0r.crm.gym.application.ports.in.usecase.trainer.TrainerUseCase;
 import org.n3gd0r.crm.gym.application.ports.in.usecase.training.TrainingUseCase;
+import org.n3gd0r.crm.gym.application.ports.in.usecase.user.UserAuthenticationUseCase;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.transaction.TestTransaction;
@@ -32,6 +33,7 @@ class GymApplicationTests {
     @Autowired private TraineeUseCase trainees;
     @Autowired private TrainerUseCase trainers;
     @Autowired private TrainingUseCase trainings;
+    @Autowired private UserAuthenticationUseCase users;
     @Autowired private EntityManager entityManager;
 
     @Test
@@ -50,85 +52,96 @@ class GymApplicationTests {
         assertThat(trainers.matches(new MatchProfile(trainer.getUsername(), "incorrect"))).isFalse();
         assertThat(trainees.matches(new MatchProfile("missing", "incorrect"))).isFalse();
         assertThat(trainers.matches(new MatchProfile("missing", "incorrect"))).isFalse();
+        assertThat(users.login(credentials(trainee))).isEqualTo(new AuthenticatedUser(trainee.getUsername(), Role.TRAINEE));
+        assertThat(users.login(credentials(trainer))).isEqualTo(new AuthenticatedUser(trainer.getUsername(), Role.TRAINER));
+        assertThatThrownBy(() -> users.login(new MatchProfile(trainee.getUsername(), "incorrect")))
+                .isInstanceOf(AuthenticationException.class);
 
-        assertThat(trainees.getTrainee(query(trainee)).getPassword()).isNull();
-        assertThat(trainers.getTrainer(query(trainer)).getPassword()).isNull();
-        var stored = entityManager.createQuery(
-                "select u.password from gym_user u where u.username = :name", String.class)
-                .setParameter("name", trainee.getUsername()).getSingleResult();
-        assertThat(stored).isEqualTo(trainee.getPassword());
-        var trainerPassword = entityManager.createQuery(
-                "select u.password from gym_user u where u.username = :name", String.class)
-                .setParameter("name", trainer.getUsername()).getSingleResult();
-        assertThat(trainerPassword).isEqualTo(trainer.getPassword());
+        assertThat(trainees.getTrainee(trainee.getUsername()).trainee().getPassword()).isNull();
+        assertThat(trainers.getTrainer(trainer.getUsername()).trainer().getPassword()).isNull();
+        assertThat(storedPassword(trainee)).isEqualTo(trainee.getPassword());
+        assertThat(storedPassword(trainer)).isEqualTo(trainer.getPassword());
     }
 
     @Test
-    void updatesProfilesWithoutChangingUsernamesOrPasswords() {
+    void updatesProfilesWithoutChangingUsernamesPasswordsOrSpecialization() {
         var trainee = trainee("Avery", "Hart");
         var trainer = trainer("Morgan", "Cruz");
-        trainees.modifyTrainee(credentials(trainee),
+        var traineeProfile = trainees.modifyTrainee(trainee.getUsername(),
                 new UpdateTraineeCommand("Alex", "Lane", "New address", BIRTH_DATE.plusDays(1), false));
-        trainers.updateTrainer(credentials(trainer),
-                new UpdateTrainerCommand("Robin", "Lane", TrainingType.ZUMBA, false));
+        var trainerProfile = trainers.updateTrainer(trainer.getUsername(),
+                new UpdateTrainerCommand("Robin", "Lane", false));
+        assertThat(traineeProfile.trainee().getFirstname()).isEqualTo("Alex");
+        assertThat(trainerProfile.trainer().getFirstname()).isEqualTo("Robin");
 
-        var updatedTrainee = trainees.getTrainee(query(trainee));
+        var updatedTrainee = trainees.getTrainee(trainee.getUsername()).trainee();
         assertThat(updatedTrainee.getUsername()).isEqualTo(trainee.getUsername());
         assertThat(updatedTrainee.getFirstname()).isEqualTo("Alex");
         assertThat(updatedTrainee.getLastname()).isEqualTo("Lane");
         assertThat(updatedTrainee.getAddress()).isEqualTo("New address");
         assertThat(updatedTrainee.getDateOfBirth()).isEqualTo(BIRTH_DATE.plusDays(1));
         assertThat(updatedTrainee.isActive()).isFalse();
-        var updatedTrainer = trainers.getTrainer(query(trainer));
+        var updatedTrainer = trainers.getTrainer(trainer.getUsername()).trainer();
         assertThat(updatedTrainer.getUsername()).isEqualTo(trainer.getUsername());
         assertThat(updatedTrainer.getFirstname()).isEqualTo("Robin");
         assertThat(updatedTrainer.getLastname()).isEqualTo("Lane");
-        assertThat(updatedTrainer.getSpecialization()).isEqualTo(TrainingType.ZUMBA);
+        assertThat(updatedTrainer.getSpecialization()).isEqualTo(TrainingType.YOGA);
         assertThat(updatedTrainer.isActive()).isFalse();
+        assertThat(storedPassword(trainee)).isEqualTo(trainee.getPassword());
+    }
+
+    @Test
+    void profilesListTheirAssignedCounterparts() {
+        var trainee = trainee("Listed", "Trainee");
+        var trainer = trainer("Listed", "Coach");
+        trainees.updateTrainers(trainee.getUsername(), List.of(trainer.getUsername()));
+        assertThat(trainees.getTrainee(trainee.getUsername()).trainers())
+                .extracting(Trainer::getUsername).containsExactly(trainer.getUsername());
+        assertThat(trainers.getTrainer(trainer.getUsername()).trainees())
+                .allSatisfy(profile -> assertThat(profile.getPassword()).isNull())
+                .extracting(Trainee::getUsername).containsExactly(trainee.getUsername());
     }
 
     @Test
     void changesPasswordsOnlyAfterMatchingCurrentCredentials() {
         var trainee = trainee("Password", "Trainee");
         var trainer = trainer("Password", "Trainer");
-        assertThatThrownBy(() -> trainees.changePassword(
+        assertThatThrownBy(() -> users.changePassword(
                 new ChangeUserPasswordCommand(trainee.getUsername(), "wrong", "newPassword1")))
                 .isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainers.changePassword(
+        assertThatThrownBy(() -> users.changePassword(
                 new ChangeUserPasswordCommand(trainer.getUsername(), "wrong", "newPassword2")))
                 .isInstanceOf(AuthenticationException.class);
 
-        trainees.changePassword(new ChangeUserPasswordCommand(
-                trainee.getUsername(), trainee.getPassword(), "short"));
+        users.changePassword(new ChangeUserPasswordCommand(trainee.getUsername(), trainee.getPassword(), "short"));
         String longPassword = "a".repeat(100);
-        trainers.changePassword(new ChangeUserPasswordCommand(
-                trainer.getUsername(), trainer.getPassword(), longPassword));
+        users.changePassword(new ChangeUserPasswordCommand(trainer.getUsername(), trainer.getPassword(), longPassword));
         assertThat(trainees.matches(credentials(trainee))).isFalse();
         assertThat(trainers.matches(credentials(trainer))).isFalse();
         assertThat(trainees.matches(new MatchProfile(trainee.getUsername(), "short"))).isTrue();
         assertThat(trainers.matches(new MatchProfile(trainer.getUsername(), longPassword))).isTrue();
-        var storedTraineePassword = entityManager.createQuery(
-                "select u.password from gym_user u where u.username = :name", String.class)
-                .setParameter("name", trainee.getUsername()).getSingleResult();
-        assertThat(storedTraineePassword).isEqualTo("short");
-        var stored = entityManager.createQuery(
-                "select u.password from gym_user u where u.username = :name", String.class)
-                .setParameter("name", trainer.getUsername()).getSingleResult();
-        assertThat(stored).isEqualTo(longPassword);
+        assertThat(storedPassword(trainee)).isEqualTo("short");
+        assertThat(storedPassword(trainer)).isEqualTo(longPassword);
     }
 
     @Test
-    void activationIsAToggleAndInactiveProfilesCanReactivate() {
+    void activationIsNotIdempotentAndInactiveProfilesCanReactivate() {
         var trainee = trainee("Toggle", "Trainee");
         var trainer = trainer("Toggle", "Trainer");
-        assertThat(trainees.toggleActive(credentials(trainee))).isFalse();
-        assertThat(trainers.toggleActive(credentials(trainer))).isFalse();
-        assertThat(trainees.getTrainee(query(trainee)).isActive()).isFalse();
-        assertThat(trainers.getTrainer(query(trainer)).isActive()).isFalse();
-        assertThat(trainees.toggleActive(credentials(trainee))).isTrue();
-        assertThat(trainers.toggleActive(credentials(trainer))).isTrue();
-        assertThat(trainees.getTrainee(query(trainee)).isActive()).isTrue();
-        assertThat(trainers.getTrainer(query(trainer)).isActive()).isTrue();
+        assertThatThrownBy(() -> trainees.changeActive(trainee.getUsername(), true))
+                .isInstanceOf(ActivationStateException.class);
+        assertThatThrownBy(() -> trainers.changeActive(trainer.getUsername(), true))
+                .isInstanceOf(ActivationStateException.class);
+        trainees.changeActive(trainee.getUsername(), false);
+        trainers.changeActive(trainer.getUsername(), false);
+        assertThat(trainees.getTrainee(trainee.getUsername()).trainee().isActive()).isFalse();
+        assertThat(trainers.getTrainer(trainer.getUsername()).trainer().isActive()).isFalse();
+        assertThatThrownBy(() -> trainees.changeActive(trainee.getUsername(), false))
+                .isInstanceOf(ActivationStateException.class);
+        trainees.changeActive(trainee.getUsername(), true);
+        trainers.changeActive(trainer.getUsername(), true);
+        assertThat(trainees.getTrainee(trainee.getUsername()).trainee().isActive()).isTrue();
+        assertThat(trainers.getTrainer(trainer.getUsername()).trainer().isActive()).isTrue();
     }
 
     @Test
@@ -136,20 +149,20 @@ class GymApplicationTests {
         var trainee = trainee("Casey", "River");
         var other = trainee("Other", "River");
         var trainer = trainer("Coach", "River");
-        trainees.updateTrainers(credentials(trainee), List.of(trainer.getUsername()));
-        var first = training(trainee, trainer, DATE, TrainingType.YOGA);
-        training(trainee, trainer, DATE.plusDays(1), TrainingType.YOGA);
-        var unrelated = training(other, trainer, DATE, TrainingType.YOGA);
+        trainees.updateTrainers(trainee.getUsername(), List.of(trainer.getUsername()));
+        var first = training(trainee, trainer, DATE);
+        training(trainee, trainer, DATE.plusDays(1));
+        var unrelated = training(other, trainer, DATE);
 
-        trainees.removeTrainee(credentials(trainee));
+        trainees.removeTrainee(trainee.getUsername());
 
         assertThat(trainees.matches(credentials(trainee))).isFalse();
-        assertThatThrownBy(() -> trainees.getTrainee(query(trainee))).isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainings.getTraining(credentials(trainer), new GetTrainingQuery(first.getId())))
+        assertThatThrownBy(() -> trainees.getTrainee(trainee.getUsername()))
+                .isInstanceOf(TraineeNotFoundException.class);
+        assertThatThrownBy(() -> trainings.getTraining(new GetTrainingQuery(first.getId())))
                 .isInstanceOf(TrainingNotFoundException.class);
-        assertThat(trainings.getTraining(credentials(trainer), new GetTrainingQuery(unrelated.getId())))
-                .isEqualTo(unrelated);
-        assertThat(trainers.getTrainings(credentials(trainer), null, null, null)).containsExactly(unrelated);
+        assertThat(trainings.getTraining(new GetTrainingQuery(unrelated.getId()))).isEqualTo(unrelated);
+        assertThat(trainers.getTrainings(trainer.getUsername(), null, null, null)).containsExactly(unrelated);
         assertThat(entityManager.createQuery("select count(u) from gym_user u where u.username = :name", Long.class)
                 .setParameter("name", trainee.getUsername()).getSingleResult()).isZero();
         assertThat(entityManager.createNativeQuery(
@@ -163,26 +176,30 @@ class GymApplicationTests {
         var other = trainee("Filter", "Other");
         var trainer = trainer("Filter", "Coach");
         var another = trainer("Filter", "AnotherCoach");
-        training(trainee, trainer, DATE.minusDays(1), TrainingType.YOGA);
-        var first = training(trainee, trainer, DATE, TrainingType.YOGA);
-        var last = training(trainee, trainer, DATE.plusDays(2), TrainingType.YOGA);
-        training(trainee, trainer, DATE.plusDays(3), TrainingType.YOGA);
-        training(trainee, trainer, DATE, TrainingType.ZUMBA);
-        training(trainee, another, DATE, TrainingType.YOGA);
-        training(other, trainer, DATE, TrainingType.YOGA);
+        var zumba = trainer("Filter", "ZumbaCoach", TrainingType.ZUMBA);
+        training(trainee, trainer, DATE.minusDays(1));
+        var first = training(trainee, trainer, DATE);
+        var last = training(trainee, trainer, DATE.plusDays(2));
+        training(trainee, trainer, DATE.plusDays(3));
+        var zumbaTraining = training(trainee, zumba, DATE);
+        training(trainee, another, DATE);
+        training(other, trainer, DATE);
 
+        String username = trainee.getUsername();
         var criteria = new TrainingCriteria(DATE, DATE.plusDays(2), trainer.getUsername(), TrainingType.YOGA);
-        assertThat(trainees.getTrainings(credentials(trainee), criteria)).containsExactly(first, last);
-        assertThat(trainees.getTrainings(credentials(trainee),
+        assertThat(trainees.getTrainings(username, criteria)).containsExactly(first, last);
+        assertThat(trainees.getTrainings(username,
                 new TrainingCriteria(DATE, DATE.plusDays(2), "Filter Coach", TrainingType.YOGA)))
                 .containsExactly(first, last);
-        assertThat(trainees.getTrainings(credentials(trainee),
-                new TrainingCriteria(null, null, "Nobody", null))).isEmpty();
-        assertThat(trainees.getTrainings(credentials(trainee), ALL)).hasSize(6);
-        assertThat(trainees.getTrainings(credentials(trainee),
-                new TrainingCriteria(DATE.plusDays(3), null, null, null))).hasSize(1);
-        assertThat(trainees.getTrainings(credentials(trainee),
-                new TrainingCriteria(null, DATE.minusDays(1), null, null))).hasSize(1);
+        assertThat(trainees.getTrainings(username, new TrainingCriteria(null, null, null, TrainingType.ZUMBA)))
+                .containsExactly(zumbaTraining);
+        assertThat(trainees.getTrainings(username, new TrainingCriteria(null, null, "Nobody", null))).isEmpty();
+        assertThat(trainees.getTrainings(username, ALL)).hasSize(6)
+                .allSatisfy(training -> assertThat(training.getTraineeUsername()).isEqualTo(username));
+        assertThat(trainees.getTrainings(username, new TrainingCriteria(DATE.plusDays(3), null, null, null)))
+                .hasSize(1);
+        assertThat(trainees.getTrainings(username, new TrainingCriteria(null, DATE.minusDays(1), null, null)))
+                .hasSize(1);
     }
 
     @Test
@@ -190,15 +207,15 @@ class GymApplicationTests {
         var trainee = trainee("TrainerFilter", "Trainee");
         var other = trainee("TrainerFilter", "Other");
         var trainer = trainer("TrainerFilter", "Coach");
-        var first = training(trainee, trainer, DATE, TrainingType.YOGA);
-        var last = training(trainee, trainer, DATE.plusDays(1), TrainingType.ZUMBA);
-        training(trainee, trainer, DATE.minusDays(1), TrainingType.YOGA);
-        training(other, trainer, DATE, TrainingType.YOGA);
-        assertThat(trainers.getTrainings(credentials(trainer), DATE, DATE.plusDays(1), trainee.getUsername()))
+        var first = training(trainee, trainer, DATE);
+        var last = training(trainee, trainer, DATE.plusDays(1));
+        training(trainee, trainer, DATE.minusDays(1));
+        training(other, trainer, DATE);
+        assertThat(trainers.getTrainings(trainer.getUsername(), DATE, DATE.plusDays(1), trainee.getUsername()))
                 .containsExactly(first, last);
-        assertThat(trainers.getTrainings(credentials(trainer), DATE, DATE.plusDays(1), "TrainerFilter Trainee"))
+        assertThat(trainers.getTrainings(trainer.getUsername(), DATE, DATE.plusDays(1), "TrainerFilter Trainee"))
                 .containsExactly(first, last);
-        assertThatThrownBy(() -> trainers.getTrainings(credentials(trainer), DATE.plusDays(1), DATE, null))
+        assertThatThrownBy(() -> trainers.getTrainings(trainer.getUsername(), DATE.plusDays(1), DATE, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -208,29 +225,27 @@ class GymApplicationTests {
         var trainer = trainer("Assigned", "Coach");
         var another = trainer("Assigned", "Another");
         var inactive = trainer("Assigned", "Inactive");
-        trainers.toggleActive(credentials(inactive));
-        assertThat(trainees.getUnassignedTrainers(credentials(trainee)))
+        trainers.changeActive(inactive.getUsername(), false);
+        String username = trainee.getUsername();
+        assertThat(trainees.getUnassignedTrainers(username))
                 .extracting(Trainer::getUsername)
-                .contains(trainer.getUsername(), another.getUsername(), inactive.getUsername());
+                .contains(trainer.getUsername(), another.getUsername()).doesNotContain(inactive.getUsername());
 
-        trainees.updateTrainers(credentials(trainee), List.of(inactive.getUsername()));
-        assertThat(trainees.getUnassignedTrainers(credentials(trainee)))
-                .extracting(Trainer::getUsername).doesNotContain(inactive.getUsername());
-        assertThat(trainees.updateTrainers(credentials(trainee), List.of(trainer.getUsername())))
+        assertThat(trainees.updateTrainers(username, List.of(trainer.getUsername())))
                 .extracting(Trainer::getUsername).containsExactly(trainer.getUsername());
-        assertThat(trainees.getUnassignedTrainers(credentials(trainee)))
+        assertThat(trainees.getUnassignedTrainers(username))
                 .allSatisfy(profile -> assertThat(profile.getPassword()).isNull())
                 .extracting(Trainer::getUsername).doesNotContain(trainer.getUsername());
-        assertThatThrownBy(() -> trainees.updateTrainers(credentials(trainee),
-                List.of(another.getUsername(), "missing"))).isInstanceOf(TrainerNotFoundException.class);
-        assertThat(trainees.getUnassignedTrainers(credentials(trainee)))
+        assertThatThrownBy(() -> trainees.updateTrainers(username, List.of(another.getUsername(), "missing")))
+                .isInstanceOf(TrainerNotFoundException.class);
+        assertThat(trainees.getUnassignedTrainers(username))
                 .extracting(Trainer::getUsername).contains(another.getUsername()).doesNotContain(trainer.getUsername());
 
-        trainees.updateTrainers(credentials(trainee), List.of(another.getUsername()));
-        assertThat(trainees.getUnassignedTrainers(credentials(trainee)))
+        trainees.updateTrainers(username, List.of(another.getUsername()));
+        assertThat(trainees.getUnassignedTrainers(username))
                 .extracting(Trainer::getUsername).contains(trainer.getUsername()).doesNotContain(another.getUsername());
-        trainees.updateTrainers(credentials(trainee), List.of());
-        assertThat(trainees.getUnassignedTrainers(credentials(trainee)))
+        trainees.updateTrainers(username, List.of());
+        assertThat(trainees.getUnassignedTrainers(username))
                 .extracting(Trainer::getUsername).contains(trainer.getUsername(), another.getUsername());
     }
 
@@ -246,81 +261,72 @@ class GymApplicationTests {
                 .isInstanceOf(ConstraintViolationException.class);
         var trainee = trainee("Validate", "Trainee");
         var trainer = trainer("Validate", "Coach");
-        assertThatThrownBy(() -> trainees.modifyTrainee(credentials(trainee),
+        String username = trainee.getUsername();
+        assertThatThrownBy(() -> trainees.modifyTrainee(username,
                 new UpdateTraineeCommand("", "Name", null, null, true)))
                 .isInstanceOf(ConstraintViolationException.class);
-        assertThatThrownBy(() -> trainers.updateTrainer(credentials(trainer),
-                new UpdateTrainerCommand("Name", " ", null, true)))
+        assertThatThrownBy(() -> trainers.updateTrainer(trainer.getUsername(),
+                new UpdateTrainerCommand("Name", " ", true)))
                 .isInstanceOf(ConstraintViolationException.class);
-        assertThatThrownBy(() -> trainees.changePassword(
-                new ChangeUserPasswordCommand(trainee.getUsername(), trainee.getPassword(), " ")))
+        assertThatThrownBy(() -> users.changePassword(
+                new ChangeUserPasswordCommand(username, trainee.getPassword(), " ")))
                 .isInstanceOf(ConstraintViolationException.class);
-        assertThatThrownBy(() -> trainings.addTraining(credentials(trainee),
-                new CreateTrainingCommand(null, trainee.getUserId(), "", null, null, 0)))
+        assertThatThrownBy(() -> trainings.addTraining(username,
+                new CreateTrainingCommand(username, null, "", null, 0)))
                 .isInstanceOf(ConstraintViolationException.class);
         assertThatThrownBy(() -> new TrainingCriteria(DATE.plusDays(1), DATE, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> trainees.updateTrainers(credentials(trainee), null))
+        assertThatThrownBy(() -> trainees.updateTrainers(username, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> trainees.updateTrainers(credentials(trainee), List.of("")))
+        assertThatThrownBy(() -> trainees.updateTrainers(username, List.of("")))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> trainees.updateTrainers(credentials(trainee),
+        assertThatThrownBy(() -> trainees.updateTrainers(username,
                 List.of(trainer.getUsername(), trainer.getUsername()))).isInstanceOf(IllegalArgumentException.class);
-        assertThat(trainees.getTrainee(query(trainee)).getFirstname()).isEqualTo("Validate");
+        assertThat(trainees.getTrainee(username).trainee().getFirstname()).isEqualTo("Validate");
     }
 
     @Test
-    void everyProtectedOperationRejectsWrongCredentials() {
-        var trainee = trainee("Protected", "Trainee");
-        var trainer = trainer("Protected", "Coach");
-        var wrongTrainee = new MatchProfile(trainee.getUsername(), "wrong");
-        var wrongTrainer = new MatchProfile(trainer.getUsername(), "wrong");
-        assertThatThrownBy(() -> trainees.getTrainee(new GetProfileByUserNameQuery(wrongTrainee.username(), "wrong")))
-                .isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainers.getTrainer(new GetProfileByUserNameQuery(wrongTrainer.username(), "wrong")))
-                .isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainees.modifyTrainee(wrongTrainee,
-                new UpdateTraineeCommand("Bad", "Name", null, null, false))).isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainers.updateTrainer(wrongTrainer,
-                new UpdateTrainerCommand("Bad", "Name", TrainingType.YOGA, false)))
-                .isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainees.toggleActive(wrongTrainee)).isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainers.toggleActive(wrongTrainer)).isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainees.removeTrainee(wrongTrainee)).isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainees.getTrainings(wrongTrainee, ALL)).isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainers.getTrainings(wrongTrainer, null, null, null))
-                .isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainees.getUnassignedTrainers(wrongTrainee)).isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainees.updateTrainers(wrongTrainee, List.of())).isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainings.addTraining(wrongTrainee,
-                new CreateTrainingCommand(trainer.getUserId(), trainee.getUserId(), "Name", TrainingType.YOGA, DATE, 30)))
-                .isInstanceOf(AuthenticationException.class);
-        assertThatThrownBy(() -> trainings.getTraining(wrongTrainer, new GetTrainingQuery(1L)))
-                .isInstanceOf(AuthenticationException.class);
-        assertThat(trainees.getTrainee(query(trainee)).isActive()).isTrue();
-        assertThat(trainers.getTrainer(query(trainer)).getFirstname()).isEqualTo("Protected");
-    }
-
-    @Test
-    void trainingRequiresExistingParticipantsAndAuthenticatedCaller() {
-        var trainee = trainee("Participants", "Trainee");
-        var trainer = trainer("Participants", "Coach");
-        var stranger = trainee("Participants", "Stranger");
-        var otherTrainer = trainer("Participants", "OtherCoach");
-        assertThatThrownBy(() -> trainings.addTraining(credentials(trainee),
-                new CreateTrainingCommand(Long.MAX_VALUE, trainee.getUserId(), "Name", TrainingType.YOGA, DATE, 30)))
-                .isInstanceOf(TrainerNotFoundException.class);
-        assertThatThrownBy(() -> trainings.addTraining(credentials(trainer),
-                new CreateTrainingCommand(trainer.getUserId(), Long.MAX_VALUE, "Name", TrainingType.YOGA, DATE, 30)))
+    void everyOperationRejectsUnknownProfiles() {
+        assertThatThrownBy(() -> trainees.getTrainee("missing")).isInstanceOf(TraineeNotFoundException.class);
+        assertThatThrownBy(() -> trainers.getTrainer("missing")).isInstanceOf(TrainerNotFoundException.class);
+        assertThatThrownBy(() -> trainees.modifyTrainee("missing",
+                new UpdateTraineeCommand("Bad", "Name", null, null, false)))
                 .isInstanceOf(TraineeNotFoundException.class);
-        var training = trainings.addTraining(credentials(stranger),
-                new CreateTrainingCommand(trainer.getUserId(), trainee.getUserId(), "Name", TrainingType.YOGA, DATE, 30));
-        assertThat(trainings.getTraining(credentials(trainee), new GetTrainingQuery(training.getId())))
-                .isEqualTo(training);
-        assertThat(trainings.getTraining(credentials(stranger), new GetTrainingQuery(training.getId())))
-                .isEqualTo(training);
-        assertThat(trainings.getTraining(credentials(otherTrainer), new GetTrainingQuery(training.getId())))
-                .isEqualTo(training);
+        assertThatThrownBy(() -> trainers.updateTrainer("missing", new UpdateTrainerCommand("Bad", "Name", false)))
+                .isInstanceOf(TrainerNotFoundException.class);
+        assertThatThrownBy(() -> trainees.changeActive("missing", false)).isInstanceOf(TraineeNotFoundException.class);
+        assertThatThrownBy(() -> trainers.changeActive("missing", false)).isInstanceOf(TrainerNotFoundException.class);
+        assertThatThrownBy(() -> trainees.removeTrainee("missing")).isInstanceOf(TraineeNotFoundException.class);
+        assertThatThrownBy(() -> trainees.getTrainings("missing", ALL)).isInstanceOf(TraineeNotFoundException.class);
+        assertThatThrownBy(() -> trainers.getTrainings("missing", null, null, null))
+                .isInstanceOf(TrainerNotFoundException.class);
+        assertThatThrownBy(() -> trainees.getUnassignedTrainers("missing"))
+                .isInstanceOf(TraineeNotFoundException.class);
+        assertThatThrownBy(() -> trainees.updateTrainers("missing", List.of()))
+                .isInstanceOf(TraineeNotFoundException.class);
+        assertThatThrownBy(() -> trainings.getTraining(new GetTrainingQuery(Long.MAX_VALUE)))
+                .isInstanceOf(TrainingNotFoundException.class);
+    }
+
+    @Test
+    void trainingRequiresExistingParticipantsAndAParticipatingCaller() {
+        var trainee = trainee("Participants", "Trainee");
+        var trainer = trainer("Participants", "Coach", TrainingType.STRETCHING);
+        var stranger = trainee("Participants", "Stranger");
+        assertThatThrownBy(() -> trainings.addTraining(trainee.getUsername(),
+                new CreateTrainingCommand(trainee.getUsername(), "missing", "Name", DATE, 30)))
+                .isInstanceOf(TrainerNotFoundException.class);
+        assertThatThrownBy(() -> trainings.addTraining(trainer.getUsername(),
+                new CreateTrainingCommand("missing", trainer.getUsername(), "Name", DATE, 30)))
+                .isInstanceOf(TraineeNotFoundException.class);
+        assertThatThrownBy(() -> trainings.addTraining(stranger.getUsername(),
+                new CreateTrainingCommand(trainee.getUsername(), trainer.getUsername(), "Name", DATE, 30)))
+                .isInstanceOf(OperationNotAllowedException.class);
+        var training = trainings.addTraining(trainer.getUsername(),
+                new CreateTrainingCommand(trainee.getUsername(), trainer.getUsername(), "Name", DATE, 30));
+        assertThat(training.getTrainingType()).isEqualTo(TrainingType.STRETCHING);
+        assertThat(trainings.getTraining(new GetTrainingQuery(training.getId()))).isEqualTo(training);
+        assertThat(trainings.getTrainingTypes()).contains(TrainingType.YOGA, TrainingType.ZUMBA, TrainingType.STRETCHING);
     }
 
     @Test
@@ -343,19 +349,24 @@ class GymApplicationTests {
     }
 
     private Trainer trainer(String firstName, String lastName) {
-        return trainers.addTrainer(new CreateTrainerCommand(firstName, lastName, TrainingType.YOGA, true));
+        return trainer(firstName, lastName, TrainingType.YOGA);
     }
 
-    private Training training(Trainee trainee, Trainer trainer, LocalDate date, TrainingType type) {
-        return trainings.addTraining(credentials(trainee),
-                new CreateTrainingCommand(trainer.getUserId(), trainee.getUserId(), "Test training", type, date, 35));
+    private Trainer trainer(String firstName, String lastName, TrainingType specialization) {
+        return trainers.addTrainer(new CreateTrainerCommand(firstName, lastName, specialization, true));
+    }
+
+    private Training training(Trainee trainee, Trainer trainer, LocalDate date) {
+        return trainings.addTraining(trainee.getUsername(), new CreateTrainingCommand(trainee.getUsername(),
+                trainer.getUsername(), "Test training", date, 35));
+    }
+
+    private String storedPassword(User user) {
+        return entityManager.createQuery("select u.password from gym_user u where u.username = :name", String.class)
+                .setParameter("name", user.getUsername()).getSingleResult();
     }
 
     private static MatchProfile credentials(User user) {
         return new MatchProfile(user.getUsername(), user.getPassword());
-    }
-
-    private static GetProfileByUserNameQuery query(User user) {
-        return new GetProfileByUserNameQuery(user.getUsername(), user.getPassword());
     }
 }

@@ -90,8 +90,11 @@ public class TrainingJpaRepository implements TrainingRepository {
     }
 
     private Training toDomain(TrainingData data) {
-        return new Training(data.getId(), data.getTrainee().getId(), data.getTrainer().getId(), data.getName(),
-                TrainingType.valueOf(data.getTrainingType().getTrainingType()), data.getTrainingDate(),
-                data.getDuration());
+        var training = new Training(data.getId(), data.getTrainee().getId(), data.getTrainer().getId(),
+                data.getName(), TrainingType.valueOf(data.getTrainingType().getTrainingType()),
+                data.getTrainingDate(), data.getDuration());
+        training.setTraineeUsername(data.getTrainee().getUser().getUsername());
+        training.setTrainerUsername(data.getTrainer().getUser().getUsername());
+        return training;
     }
 }

@@ -1,6 +1,5 @@
 package org.n3gd0r.crm.gym.application.domain.model;
 
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -9,7 +8,6 @@ import java.util.Objects;
 
 @Getter
 @Setter
-@AllArgsConstructor
 public class Training {
     private Long id;
     private Long traineeId;
@@ -18,6 +16,19 @@ public class Training {
     private TrainingType trainingType;
     private LocalDate trainingDate;
     private Integer duration;
+    private String traineeUsername;
+    private String trainerUsername;
+
+    public Training(Long id, Long traineeId, Long trainerId, String name, TrainingType trainingType,
+                    LocalDate trainingDate, Integer duration) {
+        this.id = id;
+        this.traineeId = traineeId;
+        this.trainerId = trainerId;
+        this.name = name;
+        this.trainingType = trainingType;
+        this.trainingDate = trainingDate;
+        this.duration = duration;
+    }
 
     @Override
     public boolean equals(Object o) {

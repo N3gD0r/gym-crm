@@ -13,6 +13,7 @@ import org.n3gd0r.crm.gym.application.domain.exception.TraineeNotFoundException;
 import org.n3gd0r.crm.gym.application.domain.exception.TrainerNotFoundException;
 import org.n3gd0r.crm.gym.application.domain.model.Trainer;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,6 +52,13 @@ public class TraineeJpaRepository implements TraineeRepository {
     @Override
     public Optional<Trainee> findByUsername(String username) {
         return repository.findByUserUsername(username).map(mapper::toDomain);
+    }
+
+    @Override
+    public List<Trainer> findAssignedTrainers(Long traineeId) {
+        return required(traineeId).getTrainers().stream()
+                .sorted(Comparator.comparing(trainer -> trainer.getUser().getUsername()))
+                .map(trainerMapper::toDomain).toList();
     }
 
     @Override

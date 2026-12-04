@@ -6,11 +6,14 @@ import org.n3gd0r.crm.gym.adapters.ports.out.persistence.jpa.SpringTrainerJpaRep
 import org.n3gd0r.crm.gym.adapters.ports.out.persistence.model.TrainerData;
 import org.n3gd0r.crm.gym.adapters.ports.out.persistence.model.TrainingTypeData;
 import org.n3gd0r.crm.gym.application.domain.exception.TrainerNotFoundException;
+import org.n3gd0r.crm.gym.application.domain.model.Trainee;
 import org.n3gd0r.crm.gym.application.domain.model.Trainer;
 import org.n3gd0r.crm.gym.application.ports.out.trainer.TrainerRepository;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 @Primary
@@ -21,6 +24,7 @@ public class TrainerJpaRepository implements TrainerRepository {
     private final SpringTrainerJpaRepository repository;
     private final TrainerJpaMapper mapper;
     private final EntityManager entityManager;
+    private final TraineeJpaMapper traineeMapper;
 
     @Override
     public Trainer getEntity(Long id) {
@@ -30,6 +34,13 @@ public class TrainerJpaRepository implements TrainerRepository {
     @Override
     public Optional<Trainer> findByUsername(String username) {
         return repository.findByUserUsername(username).map(mapper::toDomain);
+    }
+
+    @Override
+    public List<Trainee> findAssignedTrainees(Long trainerId) {
+        return required(trainerId).getTrainees().stream()
+                .sorted(Comparator.comparing(trainee -> trainee.getUser().getUsername()))
+                .map(traineeMapper::toDomain).toList();
     }
 
     @Override

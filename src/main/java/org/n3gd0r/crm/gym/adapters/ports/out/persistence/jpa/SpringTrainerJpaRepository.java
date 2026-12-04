@@ -10,7 +10,7 @@ public interface SpringTrainerJpaRepository extends JpaRepository<TrainerData, L
     Optional<TrainerData> findByUserUsername(String username);
 
     @Query("""
-            select t from trainer t where t not in
+            select t from trainer t where t.user.active = true and t not in
             (select assigned from trainee p join p.trainers assigned where p.id = :traineeId)
             order by t.user.username
             """)

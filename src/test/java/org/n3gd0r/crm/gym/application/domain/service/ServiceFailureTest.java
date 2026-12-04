@@ -6,51 +6,64 @@ import static org.mockito.Mockito.*;
 import jakarta.validation.Validation;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
-import org.n3gd0r.crm.gym.application.domain.exception.AuthenticationException;
+import org.n3gd0r.crm.gym.application.domain.exception.OperationNotAllowedException;
+import org.n3gd0r.crm.gym.application.domain.exception.TraineeNotFoundException;
 import org.n3gd0r.crm.gym.application.domain.exception.TrainerNotFoundException;
 import org.n3gd0r.crm.gym.application.domain.model.Trainee;
-import org.n3gd0r.crm.gym.application.domain.model.TrainingType;
 import org.n3gd0r.crm.gym.application.mapper.TrainingMapper;
 import org.n3gd0r.crm.gym.application.ports.in.command.training.CreateTrainingCommand;
-import org.n3gd0r.crm.gym.application.ports.in.query.user.MatchProfile;
 import org.n3gd0r.crm.gym.application.ports.out.trainee.TraineeRepository;
-import org.n3gd0r.crm.gym.application.ports.out.trainer.TrainerRepository;
 import org.n3gd0r.crm.gym.application.ports.out.training.TrainingRepository;
+import org.n3gd0r.crm.gym.application.ports.out.trainingtype.TrainingTypeRepository;
 
 class ServiceFailureTest {
     @Test
-    void deletingWithoutAuthenticationDoesNotTouchPersistence() {
+    void deletingAnUnknownTraineeDoesNotTouchPersistence() {
         var trainees = mock(TraineeRepository.class);
         var trainings = mock(TrainingRepository.class);
         var authentication = mock(ProfileAuthentication.class);
-        var credentials = new MatchProfile("missing", "password");
         var service = new TraineeService(trainees, trainings, null, authentication, null);
-        when(authentication.trainee(credentials)).thenThrow(new AuthenticationException());
+        when(authentication.trainee("missing")).thenThrow(new TraineeNotFoundException("missing"));
 
-        assertThatThrownBy(() -> service.removeTrainee(credentials)).isInstanceOf(AuthenticationException.class);
+        assertThatThrownBy(() -> service.removeTrainee("missing")).isInstanceOf(TraineeNotFoundException.class);
         verifyNoInteractions(trainees, trainings);
     }
 
     @Test
     void creatingTrainingWithAnUnknownTrainerDoesNotMapOrPersistIt() {
-        var trainees = mock(TraineeRepository.class);
-        var trainers = mock(TrainerRepository.class);
         var trainings = mock(TrainingRepository.class);
         var mapper = mock(TrainingMapper.class);
         var authentication = mock(ProfileAuthentication.class);
-        var credentials = new MatchProfile("Test.Trainee", "password");
         var trainee = new Trainee("Test", "Trainee", null, null, true);
         trainee.setUserId(1L);
-        when(authentication.participant(credentials)).thenReturn(trainee);
-        when(trainers.getEntity(2L)).thenThrow(new TrainerNotFoundException(2L));
+        when(authentication.trainee("Test.Trainee")).thenReturn(trainee);
+        when(authentication.trainer("Missing.Trainer")).thenThrow(new TrainerNotFoundException("Missing.Trainer"));
         try (var factory = Validation.buildDefaultValidatorFactory()) {
-            var service = new TrainingService(trainings, trainees, trainers, authentication,
+            var service = new TrainingService(trainings, mock(TrainingTypeRepository.class), authentication,
                     new InputValidation(factory.getValidator()));
             service.setMapper(mapper);
-            var command = new CreateTrainingCommand(2L, 1L, "Test", TrainingType.YOGA, LocalDate.of(2025, 1, 1), 45);
+            var command = new CreateTrainingCommand("Test.Trainee", "Missing.Trainer", "Test",
+                    LocalDate.of(2025, 1, 1), 45);
 
-            assertThatThrownBy(() -> service.addTraining(credentials, command)).isInstanceOf(TrainerNotFoundException.class);
+            assertThatThrownBy(() -> service.addTraining("Test.Trainee", command))
+                    .isInstanceOf(TrainerNotFoundException.class);
             verifyNoInteractions(mapper, trainings);
+        }
+    }
+
+    @Test
+    void onlyTheParticipantsOfATrainingCanAddIt() {
+        var trainings = mock(TrainingRepository.class);
+        var authentication = mock(ProfileAuthentication.class);
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var service = new TrainingService(trainings, mock(TrainingTypeRepository.class), authentication,
+                    new InputValidation(factory.getValidator()));
+            var command = new CreateTrainingCommand("Test.Trainee", "Test.Trainer", "Test",
+                    LocalDate.of(2025, 1, 1), 45);
+
+            assertThatThrownBy(() -> service.addTraining("Someone.Else", command))
+                    .isInstanceOf(OperationNotAllowedException.class);
+            verifyNoInteractions(authentication, trainings);
         }
     }
 }
