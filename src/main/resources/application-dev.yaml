@@ -7,6 +7,9 @@ spring:
     init:
       mode: always
   datasource:
-    url: jdbc:postgresql://localhost:5432/gym
-    username: Dev-gym
-    password: Gym-Developer_1
+    url: ${GYM_DB_URL}
+    username: ${GYM_DB_USERNAME}
+    password: ${GYM_DB_PASSWORD}
+logging:
+  level:
+    org.n3gd0r: DEBUG
