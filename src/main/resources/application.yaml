@@ -5,14 +5,20 @@ spring:
     apiversion:
       use:
         path-segment: 1
-
 gym:
   security:
     jwt:
-      secret: ${GYM_JWT_SECRET:}
+      secret: ${GYM_JWT_SECRET}
       expiration: 1h
       issuer: gym-crm
-
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-components: always
 logging:
   pattern:
     level: "%5p [%X{transactionId:-}]"

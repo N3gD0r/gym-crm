@@ -15,6 +15,7 @@ import org.n3gd0r.crm.gym.application.ports.in.command.training.CreateTrainingCo
 import org.n3gd0r.crm.gym.application.ports.out.trainee.TraineeRepository;
 import org.n3gd0r.crm.gym.application.ports.out.training.TrainingRepository;
 import org.n3gd0r.crm.gym.application.ports.out.trainingtype.TrainingTypeRepository;
+import org.n3gd0r.crm.gym.infrastructure.metrics.GymMetrics;
 
 class ServiceFailureTest {
     @Test
@@ -22,7 +23,7 @@ class ServiceFailureTest {
         var trainees = mock(TraineeRepository.class);
         var trainings = mock(TrainingRepository.class);
         var authentication = mock(ProfileAuthentication.class);
-        var service = new TraineeService(trainees, trainings, null, authentication, null);
+        var service = new TraineeService(trainees, trainings, null, authentication, null, null);
         when(authentication.trainee("missing")).thenThrow(new TraineeNotFoundException("missing"));
 
         assertThatThrownBy(() -> service.removeTrainee("missing")).isInstanceOf(TraineeNotFoundException.class);
@@ -40,7 +41,7 @@ class ServiceFailureTest {
         when(authentication.trainer("Missing.Trainer")).thenThrow(new TrainerNotFoundException("Missing.Trainer"));
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var service = new TrainingService(trainings, mock(TrainingTypeRepository.class), authentication,
-                    new InputValidation(factory.getValidator()));
+                    new InputValidation(factory.getValidator()), mock(GymMetrics.class));
             service.setMapper(mapper);
             var command = new CreateTrainingCommand("Test.Trainee", "Missing.Trainer", "Test",
                     LocalDate.of(2025, 1, 1), 45);
@@ -57,7 +58,7 @@ class ServiceFailureTest {
         var authentication = mock(ProfileAuthentication.class);
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var service = new TrainingService(trainings, mock(TrainingTypeRepository.class), authentication,
-                    new InputValidation(factory.getValidator()));
+                    new InputValidation(factory.getValidator()), mock(GymMetrics.class));
             var command = new CreateTrainingCommand("Test.Trainee", "Test.Trainer", "Test",
                     LocalDate.of(2025, 1, 1), 45);
 

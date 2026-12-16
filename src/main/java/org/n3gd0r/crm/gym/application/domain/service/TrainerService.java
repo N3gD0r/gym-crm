@@ -13,6 +13,7 @@ import org.n3gd0r.crm.gym.application.ports.out.training.TrainingRepository;
 import org.n3gd0r.crm.gym.application.ports.in.usecase.trainer.TrainerUseCase;
 import org.n3gd0r.crm.gym.application.ports.in.usecase.user.UserCredentialGenerator;
 import org.n3gd0r.crm.gym.application.ports.out.trainer.TrainerRepository;
+import org.n3gd0r.crm.gym.infrastructure.metrics.GymMetrics;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,7 @@ public class TrainerService implements TrainerUseCase {
     private final ProfileAuthentication authentication;
     private final InputValidation validation;
     private final TrainingRepository trainingRepository;
+    private final GymMetrics metrics;
     @Setter(onMethod_ = @Autowired)
     private TrainerMapper mapper;
 
@@ -43,6 +45,7 @@ public class TrainerService implements TrainerUseCase {
         String password = credentialGenerator.password();
         Trainer trainer = mapper.toTrainer(command, username, password);
         repository.persist(trainer);
+        metrics.recordTrainerRegistration();
         log.info("Created trainer profile with ID {}", trainer.getUserId());
         return trainer;
     }

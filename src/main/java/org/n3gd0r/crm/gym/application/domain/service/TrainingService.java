@@ -9,6 +9,7 @@ import org.n3gd0r.crm.gym.application.ports.in.query.training.GetTrainingQuery;
 import org.n3gd0r.crm.gym.application.ports.in.usecase.training.TrainingUseCase;
 import org.n3gd0r.crm.gym.application.ports.out.training.TrainingRepository;
 import org.n3gd0r.crm.gym.application.ports.out.trainingtype.TrainingTypeRepository;
+import org.n3gd0r.crm.gym.infrastructure.metrics.GymMetrics;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,7 @@ public class TrainingService implements TrainingUseCase {
     private final TrainingTypeRepository trainingTypes;
     private final ProfileAuthentication authentication;
     private final InputValidation validation;
+    private final GymMetrics metrics;
     @Setter(onMethod_ = @Autowired)
     private TrainingMapper mapper;
 
@@ -42,6 +44,7 @@ public class TrainingService implements TrainingUseCase {
         Training training = mapper.toTraining(command, trainee.getUserId(), trainer.getUserId(),
                 trainer.getSpecialization());
         repository.persist(training);
+        metrics.recordTrainingCreated();
         log.info("Created training record with ID {}", training.getId());
         return training;
     }

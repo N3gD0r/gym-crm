@@ -7,9 +7,10 @@ spring:
     init:
       mode: always
   datasource:
-    url: jdbc:postgresql://localhost:5432/gym
-    username: Dev-gym
-    password: Gym-Developer_1
+    driver-class-name: org.postgresql.Driver
+    url: ${GYM_LOCAL_DB_URL}
+    username: ${GYM_LOCAL_DB_USERNAME}
+    password: ${GYM_LOCAL_DB_PASSWORD}
 server:
   port: 8080
 logging:
