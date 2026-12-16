@@ -137,8 +137,10 @@ class HypermediaIntegrationTest {
         var username = field(registration, "$.username");
         var profile = uri(registration, "self");
         assertThat(registration.getResponse().getHeader(HttpHeaders.LOCATION)).isEqualTo(profile.toString());
-        var login = mvc.perform(get(API + "/users/login").param("username", username)
-                        .param("password", field(registration, "$.password")))
+        var login = mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"%s","password":"%s"}"""
+                                .formatted(username, field(registration, "$.password"))))
                 .andExpect(status().isOk()).andReturn();
         return new Account(username, profile, field(login, "$.accessToken"));
     }

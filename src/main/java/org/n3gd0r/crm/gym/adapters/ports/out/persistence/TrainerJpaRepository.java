@@ -14,7 +14,9 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Primary
 @Repository
@@ -25,6 +27,7 @@ public class TrainerJpaRepository implements TrainerRepository {
     private final TrainerJpaMapper mapper;
     private final EntityManager entityManager;
     private final TraineeJpaMapper traineeMapper;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     public Trainer getEntity(Long id) {
@@ -48,9 +51,14 @@ public class TrainerJpaRepository implements TrainerRepository {
         TrainerData data;
         if (trainer.getUserId() == null) {
             data = mapper.toJpa(trainer);
+            data.getUser().setPassword(passwordEncoder.encode(trainer.getPassword()));
         } else {
             data = required(trainer.getUserId());
+            String storedPassword = data.getUser().getPassword();
             mapper.update(trainer, data);
+            if (!Objects.equals(storedPassword, trainer.getPassword())) {
+                data.getUser().setPassword(passwordEncoder.encode(trainer.getPassword()));
+            }
         }
         data.setSpecialization(entityManager.getReference(TrainingTypeData.class, trainer.getSpecialization().id));
         trainer.setUserId(repository.saveAndFlush(data).getId());

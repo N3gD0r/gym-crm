@@ -1,13 +1,14 @@
 package org.n3gd0r.crm.gym.adapters.ports.in.web.controllers;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.n3gd0r.crm.gym.adapters.ports.in.web.WebMapper;
 import org.n3gd0r.crm.gym.adapters.ports.in.web.request.ChangePasswordRequest;
+import org.n3gd0r.crm.gym.adapters.ports.in.web.request.LoginRequest;
 import org.n3gd0r.crm.gym.adapters.ports.in.web.response.TokenResponse;
 import org.n3gd0r.crm.gym.adapters.ports.in.web.security.JwtTokenService;
 import org.n3gd0r.crm.gym.application.ports.in.query.user.MatchProfile;
@@ -30,13 +31,19 @@ public class UserController {
 
     @Operation(summary = "Log in and get a bearer token")
     @SecurityRequirements
-    @GetMapping("/login")
-    public TokenResponse login(@RequestParam @NotBlank String username,
-                               @RequestParam @NotBlank String password) {
-        var user = authentication.login(new MatchProfile(username, password));
+    @PostMapping("/login")
+    public TokenResponse login(@RequestBody @Valid LoginRequest request) {
+        var user = authentication.login(new MatchProfile(request.username(), request.password()));
         var token = tokens.issue(user);
         long expiresIn = Duration.between(Instant.now(), token.getExpiresAt()).toSeconds();
         return new TokenResponse(token.getTokenValue(), "Bearer", Math.max(expiresIn, 0));
+    }
+
+    @Operation(summary = "Log out and discard the current bearer token on the client")
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "Change own password")

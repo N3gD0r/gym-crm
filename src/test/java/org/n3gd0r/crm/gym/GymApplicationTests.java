@@ -59,8 +59,8 @@ class GymApplicationTests {
 
         assertThat(trainees.getTrainee(trainee.getUsername()).trainee().getPassword()).isNull();
         assertThat(trainers.getTrainer(trainer.getUsername()).trainer().getPassword()).isNull();
-        assertThat(storedPassword(trainee)).isEqualTo(trainee.getPassword());
-        assertThat(storedPassword(trainer)).isEqualTo(trainer.getPassword());
+        assertThat(storedPassword(trainee)).isNotEqualTo(trainee.getPassword());
+        assertThat(storedPassword(trainer)).isNotEqualTo(trainer.getPassword());
     }
 
     @Test
@@ -87,7 +87,7 @@ class GymApplicationTests {
         assertThat(updatedTrainer.getLastname()).isEqualTo("Lane");
         assertThat(updatedTrainer.getSpecialization()).isEqualTo(TrainingType.YOGA);
         assertThat(updatedTrainer.isActive()).isFalse();
-        assertThat(storedPassword(trainee)).isEqualTo(trainee.getPassword());
+        assertThat(storedPassword(trainee)).isNotEqualTo(trainee.getPassword());
     }
 
     @Test
@@ -120,8 +120,8 @@ class GymApplicationTests {
         assertThat(trainers.matches(credentials(trainer))).isFalse();
         assertThat(trainees.matches(new MatchProfile(trainee.getUsername(), "short"))).isTrue();
         assertThat(trainers.matches(new MatchProfile(trainer.getUsername(), longPassword))).isTrue();
-        assertThat(storedPassword(trainee)).isEqualTo("short");
-        assertThat(storedPassword(trainer)).isEqualTo(longPassword);
+        assertThat(storedPassword(trainee)).isNotEqualTo("short");
+        assertThat(storedPassword(trainer)).isNotEqualTo(longPassword);
     }
 
     @Test

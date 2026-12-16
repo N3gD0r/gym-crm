@@ -16,9 +16,18 @@ import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.authentication.logout.LogoutFilter;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import javax.crypto.SecretKey;
@@ -26,18 +35,25 @@ import javax.crypto.spec.SecretKeySpec;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.Base64;
+import java.util.List;
 
 @Slf4j
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({JwtProperties.class, CorsProperties.class})
 public class SecurityConfig {
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final int MIN_KEY_BYTES = 32;
 
     @Bean
+    PasswordEncoder passwordEncoder() {
+        return Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8();
+    }
+
+    @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter converter,
+                                    CorsConfigurationSource corsConfigurationSource,
                                     @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
         AuthenticationEntryPoint entryPoint = (request, response, exception) ->
                 resolver.resolveException(request, response, null, exception);
@@ -47,10 +63,12 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/*/trainees", "/api/*/trainers").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/*/users/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/*/users/login").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
                         .requestMatchers("/api/*/trainees/**").hasRole("TRAINEE")
                         .requestMatchers("/api/*/trainers/**").hasRole("TRAINER")
@@ -62,7 +80,32 @@ public class SecurityConfig {
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(deniedHandler))
+                .addFilterAfter(logoutFilter(), BearerTokenAuthenticationFilter.class)
                 .build();
+    }
+
+    private static LogoutFilter logoutFilter() {
+        var handler = new SecurityContextLogoutHandler();
+        handler.setInvalidateHttpSession(false);
+        var filter = new LogoutFilter((request, response, authentication) -> response.setStatus(204), handler);
+        filter.setLogoutRequestMatcher(request -> HttpMethod.POST.matches(request.getMethod())
+                && request.getServletPath().matches("/api/[^/]+/users/logout")
+                && SecurityContextHolder.getContext().getAuthentication() != null);
+        return filter;
+    }
+
+    @Bean
+    CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
+        var cors = new CorsConfiguration();
+        cors.setAllowedOrigins(properties.getAllowedOrigins());
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Transaction-Id"));
+        cors.setExposedHeaders(List.of("X-Transaction-Id"));
+        cors.setAllowCredentials(false);
+        cors.setMaxAge(3600L);
+        var source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", cors);
+        return source;
     }
 
     @Bean

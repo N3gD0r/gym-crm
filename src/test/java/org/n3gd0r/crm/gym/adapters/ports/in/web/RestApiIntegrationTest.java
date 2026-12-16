@@ -151,8 +151,8 @@ class RestApiIntegrationTest {
                         .content(password(trainee.username(), trainee.password(), "newSecret1")))
                 .andExpect(status().isOk());
 
-        mvc.perform(get(API + "/users/login").param("username", trainee.username())
-                        .param("password", trainee.password()))
+        mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(trainee.username(), trainee.password())))
                 .andExpect(status().isUnauthorized());
         assertThat(login(new Credentials(trainee.username(), "newSecret1"))).isNotBlank();
     }
@@ -177,8 +177,59 @@ class RestApiIntegrationTest {
         mvc.perform(authorized(delete(API + "/trainees/" + other.username()), token))
                 .andExpect(status().isForbidden());
         mvc.perform(get(API + "/training-types")).andExpect(status().isUnauthorized());
-        mvc.perform(get(API + "/users/login").param("username", "missing").param("password", "wrong"))
+        mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest("missing", "wrong")))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void locksAnAccountAfterThreeFailedLoginsAndResetsAfterSuccess() throws Exception {
+        var trainee = registerTrainee("Lockout", "Trainee");
+        for (int attempt = 0; attempt < 3; attempt++) {
+            mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                            .content(loginRequest(trainee.username(), "wrong-password")))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(trainee.username(), trainee.password())))
+                .andExpect(status().isUnauthorized());
+
+        var reset = registerTrainee("Reset", "Lockout");
+        mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(reset.username(), "wrong-password")))
+                .andExpect(status().isUnauthorized());
+        assertThat(login(reset)).isNotBlank();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                            .content(loginRequest(reset.username(), "wrong-password")))
+                    .andExpect(status().isUnauthorized());
+        }
+        assertThat(login(reset)).isNotBlank();
+    }
+
+    @Test
+    void logoutRequiresAuthenticationButDoesNotRevokeStatelessTokens() throws Exception {
+        var trainee = registerTrainee("Logout", "Trainee");
+        String token = login(trainee);
+
+        mvc.perform(post(API + "/users/logout")).andExpect(status().isUnauthorized());
+        mvc.perform(authorized(post(API + "/users/logout"), token)).andExpect(status().isNoContent());
+        mvc.perform(authorized(get(API + "/training-types"), token)).andExpect(status().isOk());
+    }
+
+    @Test
+    void corsAllowsOnlyConfiguredLocalOrigins() throws Exception {
+        mvc.perform(options(API + "/training-types")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"));
+
+        mvc.perform(options(API + "/training-types")
+                        .header(HttpHeaders.ORIGIN, "https://untrusted.example")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
     }
 
     @Test
@@ -195,7 +246,8 @@ class RestApiIntegrationTest {
                 .andExpect(jsonPath("$.errors.specialization").exists());
         mvc.perform(post(API + "/trainers").contentType(MediaType.APPLICATION_JSON).content("{not json"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(get(API + "/users/login").param("username", " ").param("password", "x"))
+        mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(" ", "x")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.username").exists());
 
@@ -217,12 +269,12 @@ class RestApiIntegrationTest {
 
     @Test
     void transactionIdIsPropagatedOrGenerated() throws Exception {
-        mvc.perform(get(API + "/users/login").param("username", "missing").param("password", "x")
-                        .header(TransactionIdFilter.HEADER, "client-tx-1"))
+        mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest("missing", "x")).header(TransactionIdFilter.HEADER, "client-tx-1"))
                 .andExpect(header().string(TransactionIdFilter.HEADER, "client-tx-1"))
                 .andExpect(jsonPath("$.transactionId").value("client-tx-1"));
-        mvc.perform(get(API + "/users/login").param("username", "missing").param("password", "x")
-                        .header(TransactionIdFilter.HEADER, "bad value!"))
+        mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest("missing", "x")).header(TransactionIdFilter.HEADER, "bad value!"))
                 .andExpect(header().string(TransactionIdFilter.HEADER, matchesPattern("[0-9a-f-]{36}")));
     }
 
@@ -231,7 +283,8 @@ class RestApiIntegrationTest {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/1.0/trainees']").exists())
-                .andExpect(jsonPath("$.paths['/api/1.0/users/login'].get.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/1.0/users/login'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/1.0/users/logout'].post.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/1.0/trainees/{username}/trainings'].get.parameters[*].name",
                         hasItems("periodFrom", "periodTo", "trainerName", "trainingType")))
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
@@ -259,8 +312,8 @@ class RestApiIntegrationTest {
     }
 
     private String login(Credentials credentials) throws Exception {
-        var body = mvc.perform(get(API + "/users/login").param("username", credentials.username())
-                        .param("password", credentials.password()))
+        var body = mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(credentials.username(), credentials.password())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(greaterThan(0)))
@@ -286,5 +339,10 @@ class RestApiIntegrationTest {
         return """
                 {"username":"%s","oldPassword":"%s","newPassword":"%s"}"""
                 .formatted(username, oldPassword, newPassword);
+    }
+
+    private static String loginRequest(String username, String password) {
+        return """
+                {"username":"%s","password":"%s"}""".formatted(username, password);
     }
 }

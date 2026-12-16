@@ -15,7 +15,9 @@ import org.n3gd0r.crm.gym.application.domain.model.Trainer;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Primary
 @Repository
@@ -26,6 +28,7 @@ public class TraineeJpaRepository implements TraineeRepository {
     private final SpringTrainerJpaRepository trainers;
     private final TraineeJpaMapper mapper;
     private final TrainerJpaMapper trainerMapper;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     public void remove(Trainee entity) {
@@ -42,9 +45,14 @@ public class TraineeJpaRepository implements TraineeRepository {
         TraineeData data;
         if (entity.getUserId() == null) {
             data = mapper.toJpa(entity);
+            data.getUser().setPassword(passwordEncoder.encode(entity.getPassword()));
         } else {
             data = required(entity.getUserId());
+            String storedPassword = data.getUser().getPassword();
             mapper.update(entity, data);
+            if (!Objects.equals(storedPassword, entity.getPassword())) {
+                data.getUser().setPassword(passwordEncoder.encode(entity.getPassword()));
+            }
         }
         entity.setUserId(repository.saveAndFlush(data).getId());
     }
