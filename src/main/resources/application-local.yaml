@@ -16,3 +16,7 @@ server:
 logging:
   level:
     org.n3gd0r: DEBUG
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
