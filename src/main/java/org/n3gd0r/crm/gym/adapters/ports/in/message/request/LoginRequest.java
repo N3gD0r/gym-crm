@@ -1,4 +1,4 @@
-package org.n3gd0r.crm.gym.adapters.ports.in.web.request;
+package org.n3gd0r.crm.gym.adapters.ports.in.message.request;
 
 import jakarta.validation.constraints.NotBlank;
 

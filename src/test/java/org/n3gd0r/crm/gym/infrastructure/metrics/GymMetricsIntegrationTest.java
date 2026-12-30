@@ -1,16 +1,7 @@
 package org.n3gd0r.crm.gym.infrastructure.metrics;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import java.time.LocalDate;
-import java.util.UUID;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
-import org.n3gd0r.crm.gym.adapters.ports.in.web.security.JwtTokenService;
-import org.n3gd0r.crm.gym.application.domain.model.AuthenticatedUser;
-import org.n3gd0r.crm.gym.application.domain.model.Role;
 import org.n3gd0r.crm.gym.application.domain.model.TrainingType;
 import org.n3gd0r.crm.gym.application.ports.in.command.trainee.CreateTraineeCommand;
 import org.n3gd0r.crm.gym.application.ports.in.command.trainer.CreateTrainerCommand;
@@ -21,21 +12,33 @@ import org.n3gd0r.crm.gym.application.ports.in.usecase.training.TrainingUseCase;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.test.web.servlet.MockMvc;
-import io.micrometer.core.instrument.MeterRegistry;
+
+import java.time.LocalDate;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:gym-metrics-test;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
 class GymMetricsIntegrationTest {
-    @Autowired private MeterRegistry meterRegistry;
-    @Autowired private TraineeUseCase trainees;
-    @Autowired private TrainerUseCase trainers;
-    @Autowired private TrainingUseCase trainings;
-    @Autowired private JwtTokenService tokenService;
-    @Autowired private MockMvc mockMvc;
-    @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired
+    private MeterRegistry meterRegistry;
+    @Autowired
+    private TraineeUseCase trainees;
+    @Autowired
+    private TrainerUseCase trainers;
+    @Autowired
+    private TrainingUseCase trainings;
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Test
     void recordsCommittedBusinessOperationsAndExposesPrometheusScrape() throws Exception {
@@ -54,13 +57,11 @@ class GymMetricsIntegrationTest {
         assertThat(count("gym.trainer.registrations")).isEqualTo(trainerRegistrations + 1);
         assertThat(count("gym.training.creations")).isEqualTo(trainingsCreated + 1);
 
-        String token = tokenService.issue(new AuthenticatedUser("prometheus-scrape", Role.TRAINEE)).getTokenValue();
-        mockMvc.perform(get("/actuator/health").header("Authorization", "Bearer " + token))
+        mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.gymDataStore.status").value("UP"))
                 .andExpect(jsonPath("$.components.trainingTypeCatalog.status").value("UP"));
-        var response = mockMvc.perform(get("/actuator/prometheus")
-                        .header("Authorization", "Bearer " + token))
+        var response = mockMvc.perform(get("/actuator/prometheus"))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

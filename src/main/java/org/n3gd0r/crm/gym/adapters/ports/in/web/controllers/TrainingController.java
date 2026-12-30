@@ -20,7 +20,7 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 @Tag(name = "Trainings")
 @RestController
 @RequiredArgsConstructor
-@RequestMapping(value = "/api/{version}", version = "1.0")
+@RequestMapping(value = "/api/v{version}", version = "1")
 public class TrainingController {
     private final TrainingUseCase trainingUseCase;
     private final WebMapper mapper;
