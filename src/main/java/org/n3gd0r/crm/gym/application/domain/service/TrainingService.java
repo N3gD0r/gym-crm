@@ -1,12 +1,17 @@
 package org.n3gd0r.crm.gym.application.domain.service;
 
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
 import org.n3gd0r.crm.gym.application.domain.exception.OperationNotAllowedException;
+import org.n3gd0r.crm.gym.application.domain.model.Trainer;
 import org.n3gd0r.crm.gym.application.domain.model.Training;
 import org.n3gd0r.crm.gym.application.domain.model.TrainingType;
 import org.n3gd0r.crm.gym.application.mapper.TrainingMapper;
 import org.n3gd0r.crm.gym.application.ports.in.command.training.CreateTrainingCommand;
 import org.n3gd0r.crm.gym.application.ports.in.query.training.GetTrainingQuery;
 import org.n3gd0r.crm.gym.application.ports.in.usecase.training.TrainingUseCase;
+import org.n3gd0r.crm.gym.application.ports.out.trainee.TraineeRepository;
 import org.n3gd0r.crm.gym.application.ports.out.training.TrainingRepository;
 import org.n3gd0r.crm.gym.application.ports.out.trainingtype.TrainingTypeRepository;
 import org.n3gd0r.crm.gym.infrastructure.metrics.GymMetrics;
@@ -15,16 +20,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-
-import lombok.RequiredArgsConstructor;
-import lombok.Setter;
-import lombok.extern.slf4j.Slf4j;
+import java.util.stream.Stream;
 
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class TrainingService implements TrainingUseCase {
-    private final TrainingRepository repository;
+    private final TrainingRepository trainingRepository;
+    private final TraineeRepository traineeRepository;
     private final TrainingTypeRepository trainingTypes;
     private final ProfileAuthentication authentication;
     private final InputValidation validation;
@@ -43,7 +46,12 @@ public class TrainingService implements TrainingUseCase {
         var trainer = authentication.trainer(command.trainerUsername());
         Training training = mapper.toTraining(command, trainee.getUserId(), trainer.getUserId(),
                 trainer.getSpecialization());
-        repository.persist(training);
+        trainingRepository.persist(training);
+        var assigned = traineeRepository.findAssignedTrainers(trainee.getUserId()).stream()
+                .map(Trainer::getUsername).toList();
+        if (!assigned.contains(trainer.getUsername())) {
+            traineeRepository.updateTrainers(trainee.getUserId(), Stream.concat(assigned.stream(), Stream.of(trainer.getUsername())).toList());
+        }
         metrics.recordTrainingCreated();
         log.info("Created training record with ID {}", training.getId());
         return training;
@@ -54,7 +62,7 @@ public class TrainingService implements TrainingUseCase {
     public Training getTraining(GetTrainingQuery query) {
         validation.validate(query);
         log.debug("Selecting training record with ID {}", query.trainingId());
-        return repository.getEntity(query.trainingId());
+        return trainingRepository.getEntity(query.trainingId());
     }
 
     @Override

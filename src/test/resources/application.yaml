@@ -1,4 +1,7 @@
 spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration
   application:
     name: gym-test
   mvc:
@@ -6,7 +9,10 @@ spring:
       use:
         path-segment: 1
   config:
-    import: classpath:storage.yaml
+    import:
+      - classpath:storage.yaml
+      - classpath:gym-crm.yaml
+      - "optional:configserver:"
   datasource:
     url: jdbc:h2:mem:gym-test;DB_CLOSE_DELAY=-1
     username: sa
@@ -32,3 +38,6 @@ management:
   endpoint:
     health:
       show-components: always
+eureka:
+  client:
+    enabled: false

@@ -33,6 +33,7 @@ class ServiceFailureTest {
     @Test
     void creatingTrainingWithAnUnknownTrainerDoesNotMapOrPersistIt() {
         var trainings = mock(TrainingRepository.class);
+        var trainees = mock(TraineeRepository.class);
         var mapper = mock(TrainingMapper.class);
         var authentication = mock(ProfileAuthentication.class);
         var trainee = new Trainee("Test", "Trainee", null, null, true);
@@ -40,7 +41,7 @@ class ServiceFailureTest {
         when(authentication.trainee("Test.Trainee")).thenReturn(trainee);
         when(authentication.trainer("Missing.Trainer")).thenThrow(new TrainerNotFoundException("Missing.Trainer"));
         try (var factory = Validation.buildDefaultValidatorFactory()) {
-            var service = new TrainingService(trainings, mock(TrainingTypeRepository.class), authentication,
+            var service = new TrainingService(trainings, trainees, mock(TrainingTypeRepository.class), authentication,
                     new InputValidation(factory.getValidator()), mock(GymMetrics.class));
             service.setMapper(mapper);
             var command = new CreateTrainingCommand("Test.Trainee", "Missing.Trainer", "Test",
@@ -55,9 +56,10 @@ class ServiceFailureTest {
     @Test
     void onlyTheParticipantsOfATrainingCanAddIt() {
         var trainings = mock(TrainingRepository.class);
+        var trainees = mock(TraineeRepository.class);
         var authentication = mock(ProfileAuthentication.class);
         try (var factory = Validation.buildDefaultValidatorFactory()) {
-            var service = new TrainingService(trainings, mock(TrainingTypeRepository.class), authentication,
+            var service = new TrainingService(trainings, trainees, mock(TrainingTypeRepository.class), authentication,
                     new InputValidation(factory.getValidator()), mock(GymMetrics.class));
             var command = new CreateTrainingCommand("Test.Trainee", "Test.Trainer", "Test",
                     LocalDate.of(2025, 1, 1), 45);

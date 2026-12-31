@@ -1,16 +1,8 @@
 package org.n3gd0r.crm.gym.adapters.ports.in.web;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 import com.jayway.jsonpath.JsonPath;
-import java.net.URI;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.n3gd0r.crm.crmcontracts.infrastructure.config.JwtProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -19,14 +11,36 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import javax.crypto.SecretKey;
+import java.net.URI;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.n3gd0r.crm.gym.adapters.ports.in.web.TokensUtility.authorized;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 class HypermediaIntegrationTest {
     private static final String API = "/api/v1";
 
-    @Autowired private MockMvc mvc;
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private JwtProperties jwtProperties;
+    @Autowired
+    private SecretKey secretKey;
+
+    private static URI uri(MvcResult result, String rel) throws Exception {
+        return URI.create(field(result, "$._links." + rel + ".href"));
+    }
+
+    private static String field(MvcResult result, String path) throws Exception {
+        return JsonPath.read(result.getResponse().getContentAsString(), path);
+    }
 
     @Test
     void traineeAssemblerLinksCanBeFollowed() throws Exception {
@@ -109,11 +123,11 @@ class HypermediaIntegrationTest {
     @Test
     void linksPreserveVersionAndContextConfiguredThroughYaml() throws Exception {
         var trainee = register("Versioned", "Trainee", false);
-        mvc.perform(authorized(get("/gym/api/1.0/trainees/" + trainee.username()).contextPath("/gym"),
+        mvc.perform(authorized(get("/gym/api/v1/trainees/" + trainee.username()).contextPath("/gym"),
                         trainee.token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$._links.self.href")
-                        .value("http://localhost/gym/api/1.0/trainees/" + trainee.username()));
+                        .value("http://localhost/gym/api/v1/trainees/" + trainee.username()));
     }
 
     @Test
@@ -131,30 +145,13 @@ class HypermediaIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(trainer
                                 ? "{\"firstName\":\"%s\",\"lastName\":\"%s\",\"specialization\":\"YOGA\"}"
-                                        .formatted(first, last)
+                                .formatted(first, last)
                                 : "{\"firstName\":\"%s\",\"lastName\":\"%s\"}".formatted(first, last)))
                 .andExpect(status().isCreated()).andReturn();
         var username = field(registration, "$.username");
         var profile = uri(registration, "self");
         assertThat(registration.getResponse().getHeader(HttpHeaders.LOCATION)).isEqualTo(profile.toString());
-        var login = mvc.perform(post(API + "/users/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"username":"%s","password":"%s"}"""
-                                .formatted(username, field(registration, "$.password"))))
-                .andExpect(status().isOk()).andReturn();
-        return new Account(username, profile, field(login, "$.accessToken"));
-    }
-
-    private static URI uri(MvcResult result, String rel) throws Exception {
-        return URI.create(field(result, "$._links." + rel + ".href"));
-    }
-
-    private static String field(MvcResult result, String path) throws Exception {
-        return JsonPath.read(result.getResponse().getContentAsString(), path);
-    }
-
-    private static MockHttpServletRequestBuilder authorized(MockHttpServletRequestBuilder request, String token) {
-        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        return new Account(username, profile, TokensUtility.token(username, trainer ? "TRAINER" : "TRAINEE", secretKey, jwtProperties));
     }
 
     private record Account(String username, URI profile, String token) {

@@ -103,6 +103,18 @@ class GymApplicationTests {
     }
 
     @Test
+    void addingTrainingsAssignsTheTrainerToTraineeProfile() {
+        var trainee = trainee("Auto", "Assign");
+        var trainer = trainer("Auto", "Coach");
+
+        training(trainee, trainer, DATE);
+        assertThat(trainees.getTrainee(trainee.getUsername()).trainers())
+                .extracting(Trainer::getUsername).containsExactly(trainer.getUsername());
+        assertThat(trainers.getTrainer(trainer.getUsername()).trainees())
+                .extracting(Trainee::getUsername).containsExactly(trainee.getUsername());
+    }
+
+    @Test
     void changesPasswordsOnlyAfterMatchingCurrentCredentials() {
         var trainee = trainee("Password", "Trainee");
         var trainer = trainer("Password", "Trainer");

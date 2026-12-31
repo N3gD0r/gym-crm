@@ -2,6 +2,8 @@ package org.n3gd0r.crm.gym.infrastructure.metrics;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.n3gd0r.crm.crmcontracts.infrastructure.config.JwtProperties;
+import org.n3gd0r.crm.gym.adapters.ports.in.web.TokensUtility;
 import org.n3gd0r.crm.gym.application.domain.model.TrainingType;
 import org.n3gd0r.crm.gym.application.ports.in.command.trainee.CreateTraineeCommand;
 import org.n3gd0r.crm.gym.application.ports.in.command.trainer.CreateTrainerCommand;
@@ -16,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.crypto.SecretKey;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -27,6 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:gym-metrics-test;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
 class GymMetricsIntegrationTest {
+    @Autowired
+    private JwtProperties properties;
+    @Autowired
+    private SecretKey secretKey;
     @Autowired
     private MeterRegistry meterRegistry;
     @Autowired
@@ -57,11 +64,13 @@ class GymMetricsIntegrationTest {
         assertThat(count("gym.trainer.registrations")).isEqualTo(trainerRegistrations + 1);
         assertThat(count("gym.training.creations")).isEqualTo(trainingsCreated + 1);
 
-        mockMvc.perform(get("/actuator/health"))
+        String token = TokensUtility.token(trainee.getUsername(), "TRAINEE", secretKey, properties);
+
+        mockMvc.perform(TokensUtility.authorized(get("/actuator/health"), token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.gymDataStore.status").value("UP"))
                 .andExpect(jsonPath("$.components.trainingTypeCatalog.status").value("UP"));
-        var response = mockMvc.perform(get("/actuator/prometheus"))
+        var response = mockMvc.perform(TokensUtility.authorized(get("/actuator/prometheus"), token))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

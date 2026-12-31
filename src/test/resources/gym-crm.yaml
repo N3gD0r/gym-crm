@@ -1,0 +1,26 @@
+gym:
+  security:
+    cors:
+      allowed-origins:
+        - http://localhost:3000
+        - http://localhost:4200
+        - http://localhost:5173
+    jwt:
+      secret: dGVzdC1zZWNyZXQtdGhhdC1pcy0zMi1ieXRlcy1sb25nIQ==
+  crm:
+    messaging:
+      queues:
+        match: gym.crm.user.match
+        change: gym.crm.user.change-password
+        training: gym.crm.trainer.workload
+        training-query: gym.crm.trainer.workload
+      routing-keys:
+        user-match: gym.crm.user.match
+        user-change: gym.crm.user.change-password
+        training: gym.crm.trainer.workload
+        training-query: gym.crm.trainer.workload
+      exchanges:
+        security: gym.crm.security.requests
+        training: gym.crm.training
+        events: gym.crm.events
+        events-dlx: gym.crm.events.dlx
